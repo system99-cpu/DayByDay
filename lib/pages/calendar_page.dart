@@ -1,0 +1,338 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../state/habit_repository.dart';
+import '../utils/date_utils.dart';
+
+/// 月历视图：展示每天完成情况、连续记录与月度完成率。
+class CalendarPage extends StatefulWidget {
+  const CalendarPage({super.key, this.initialDay});
+
+  final DateTime? initialDay;
+
+  @override
+  State<CalendarPage> createState() => _CalendarPageState();
+}
+
+class _CalendarPageState extends State<CalendarPage> {
+  late DateTime _month;
+  late DateTime _selectedDay;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = dateOnly(widget.initialDay ?? DateTime.now());
+    _selectedDay = initial;
+    _month = DateTime(initial.year, initial.month, 1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = context.watch<HabitRepository>();
+    final today = dateOnly(DateTime.now());
+    final summary = repo.monthSummary(_month, today);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('打卡日历')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          _MonthSwitcher(
+            month: _month,
+            onPrevious: () => setState(() {
+              _month = DateTime(_month.year, _month.month - 1, 1);
+            }),
+            onNext: () => setState(() {
+              _month = DateTime(_month.year, _month.month + 1, 1);
+            }),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+            child: Column(
+              children: [
+                _WeekdayHeader(),
+                const SizedBox(height: 8),
+                _MonthGrid(
+                  month: _month,
+                  selectedDay: _selectedDay,
+                  today: today,
+                  repo: repo,
+                  onSelect: (day) => setState(() => _selectedDay = day),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          _SummaryCard(
+            month: _month,
+            scheduled: summary.scheduled,
+            done: summary.done,
+          ),
+          const SizedBox(height: 16),
+          _DayDetail(
+            day: _selectedDay,
+            today: today,
+            repo: repo,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MonthSwitcher extends StatelessWidget {
+  const _MonthSwitcher({
+    required this.month,
+    required this.onPrevious,
+    required this.onNext,
+  });
+
+  final DateTime month;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        IconButton(onPressed: onPrevious, icon: const Icon(Icons.chevron_left)),
+        Expanded(
+          child: Text(
+            monthTitle(month),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          ),
+        ),
+        IconButton(onPressed: onNext, icon: const Icon(Icons.chevron_right)),
+      ],
+    );
+  }
+}
+
+class _WeekdayHeader extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Row(
+      children: [
+        for (final name in kWeekdayNames)
+          Expanded(
+            child: Center(
+              child: Text(
+                name,
+                style: TextStyle(fontSize: 12, color: color),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _MonthGrid extends StatelessWidget {
+  const _MonthGrid({
+    required this.month,
+    required this.selectedDay,
+    required this.today,
+    required this.repo,
+    required this.onSelect,
+  });
+
+  final DateTime month;
+  final DateTime selectedDay;
+  final DateTime today;
+  final HabitRepository repo;
+  final ValueChanged<DateTime> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = DateTime(month.year, month.month, 1);
+    final leading = first.weekday - 1;
+    final days = daysOfMonth(month);
+    final cells = <DateTime?>[
+      ...List<DateTime?>.filled(leading, null),
+      ...days,
+    ];
+    while (cells.length % 7 != 0) {
+      cells.add(null);
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final rows = <Widget>[];
+    for (var i = 0; i < cells.length; i += 7) {
+      rows.add(
+        Row(
+          children: [
+            for (var j = i; j < i + 7; j++)
+              Expanded(child: _buildCell(cells[j], scheme)),
+          ],
+        ),
+      );
+    }
+    return Column(children: rows);
+  }
+
+  Widget _buildCell(DateTime? day, ColorScheme scheme) {
+    if (day == null) return const SizedBox(height: 46);
+    final scheduled = repo.scheduledCountOn(day);
+    final done = repo.doneCountOn(day);
+    final isFuture = day.isAfter(today);
+    final isSelected = isSameDay(day, selectedDay);
+    final isToday = isSameDay(day, today);
+
+    Color? fill;
+    if (scheduled > 0 && !isFuture) {
+      if (done == 0) {
+        fill = scheme.surfaceContainerHighest;
+      } else if (done < scheduled) {
+        fill = scheme.primary.withValues(alpha: 0.30);
+      } else {
+        fill = scheme.primary.withValues(alpha: 0.85);
+      }
+    }
+
+    final textColor = isFuture
+        ? scheme.outline
+        : (scheduled > 0 && done == scheduled ? Colors.white : scheme.onSurface);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onSelect(day),
+      child: Container(
+        height: 46,
+        margin: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected
+                ? scheme.primary
+                : (isToday ? scheme.primary.withValues(alpha: 0.5) : Colors.transparent),
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          '${day.day}',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: isSelected || isToday ? FontWeight.w700 : FontWeight.w400,
+            color: textColor,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({
+    required this.month,
+    required this.scheduled,
+    required this.done,
+  });
+
+  final DateTime month;
+  final int scheduled;
+  final int done;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final rate = scheduled == 0 ? 0 : (done / scheduled * 100).round();
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          Expanded(child: _stat('本月完成', '$done 次', scheme)),
+          Expanded(child: _stat('应打卡', '$scheduled 次', scheme)),
+          Expanded(child: _stat('完成率', '$rate%', scheme)),
+        ],
+      ),
+    );
+  }
+
+  Widget _stat(String label, String value, ColorScheme scheme) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Text(label, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+      ],
+    );
+  }
+}
+
+class _DayDetail extends StatelessWidget {
+  const _DayDetail({
+    required this.day,
+    required this.today,
+    required this.repo,
+  });
+
+  final DateTime day;
+  final DateTime today;
+  final HabitRepository repo;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final habits = repo.activeHabits.where((h) => h.isScheduledOn(day)).toList();
+    final weekday = kWeekdayNames[day.weekday - 1];
+    final label = isSameDay(day, today)
+        ? '今天 · ${day.month}月${day.day}日'
+        : '${day.month}月${day.day}日 周$weekday';
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          if (habits.isEmpty)
+            Text(
+              '这一天没有安排习惯',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+            )
+          else
+            for (final habit in habits)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Icon(habit.icon, size: 18, color: habit.color),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(habit.name)),
+                    Icon(
+                      repo.isChecked(habit, day)
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      size: 20,
+                      color: repo.isChecked(habit, day)
+                          ? habit.color
+                          : scheme.outlineVariant,
+                    ),
+                  ],
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}

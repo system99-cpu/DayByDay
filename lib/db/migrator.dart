@@ -1,0 +1,178 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
+
+import '../models/habit.dart';
+import '../storage/legacy_prefs.dart';
+import 'habit_dao.dart';
+
+/// SharedPreferences(v1) → SQLite 一次性迁移。
+///
+/// 保证：
+/// 1. 迁移前不删除旧 key；
+/// 2. 全部插入在单个事务内完成，失败自动回滚；
+/// 3. 事务提交后才写入 `migrated_from_prefs=1`；
+/// 4. 可重复执行：标记命中直接跳过；即使标记丢失，INSERT OR IGNORE 也不重复。
+class Migrator {
+  Migrator._();
+
+  static const String migratedKey = 'migrated_from_prefs';
+
+  static Future<void> run({
+    required Database db,
+    required LegacyPrefs legacy,
+    required int nowMs,
+  }) async {
+    final dao = HabitDao(db);
+    if (await dao.getMeta(migratedKey) == '1') return;
+
+    final raw = await legacy.readLegacyRaw();
+    if (raw == null || raw.trim().isEmpty) {
+      // 全新安装，无旧数据可迁移。
+      await dao.setMeta(migratedKey, '1');
+      return;
+    }
+
+    final parsed = _parseLegacy(raw, nowMs);
+    if (parsed == null) {
+      // 旧数据损坏：不写完成标记，保留旧 key，下次启动重试。
+      debugPrint('旧版备份解析失败，跳过迁移并保留原数据');
+      return;
+    }
+
+    await db.transaction((txn) async {
+      for (final habit in parsed.habits) {
+        await txn.insert(
+          'habits',
+          {
+            'id': habit.id,
+            'name': habit.name,
+            'icon_code_point': habit.iconCodePoint,
+            'color_value': habit.colorValue,
+            'weekdays': habit.weekdays.join(','),
+            'reminder': habit.reminder,
+            'note': habit.note,
+            'archived': habit.archived ? 1 : 0,
+            'created_at': habit.createdAtMs,
+            'updated_at': habit.updatedAtMs,
+            'rev': habit.rev,
+            'dirty': 1,
+            'deleted_at': habit.deletedAtMs,
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      for (final c in parsed.checkIns) {
+        await txn.insert(
+          'check_ins',
+          {
+            'id': c.id,
+            'habit_id': c.habitId,
+            'date': c.dateKey,
+            'created_at': c.createdAtMs,
+            'updated_at': c.updatedAtMs,
+            'rev': c.rev,
+            'dirty': 1,
+            'deleted_at': c.deletedAtMs,
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      await txn.insert(
+        'meta',
+        {'key': migratedKey, 'value': '1'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
+  }
+
+  /// 解析 v1 备份文本；格式错误返回 null。
+  static ({List<Habit> habits, List<CheckIn> checkIns})? _parseLegacy(
+    String raw,
+    int nowMs,
+  ) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      final data = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+
+      final habits = <Habit>[];
+      for (final item in (data['habits'] as List<dynamic>? ?? [])) {
+        final json = Map<String, dynamic>.from(item as Map);
+        final id = (json['id'] as String?)?.isNotEmpty == true
+            ? json['id'] as String
+            : _legacyId(json['name'] as String? ?? '', json['createdAtMs'] as int?);
+        final created = json['createdAtMs'] as int? ?? nowMs;
+        habits.add(Habit(
+          id: id,
+          name: json['name'] as String? ?? '',
+          iconCodePoint: json['iconCodePoint'] as int? ?? 0,
+          colorValue: json['colorValue'] as int? ?? 0,
+          weekdays: (json['weekdays'] as List<dynamic>?)
+                  ?.map((e) => e as int)
+                  .toList() ??
+              [1, 2, 3, 4, 5, 6, 7],
+          reminder: json['reminder'] as String? ?? '',
+          note: json['note'] as String? ?? '',
+          archived: json['archived'] as bool? ?? false,
+          createdAtMs: created,
+          updatedAtMs: json['updatedAtMs'] as int? ?? created,
+          rev: 1,
+          dirty: true,
+          deletedAtMs: (json['deleted'] as bool? ?? false) ? nowMs : null,
+        ));
+      }
+
+      final checkIns = <CheckIn>[];
+      final rawCheckIns = data['checkIns'];
+      if (rawCheckIns is Map) {
+        // v1：habitId -> [dateKey]
+        rawCheckIns.forEach((habitId, dates) {
+          for (final date in (dates as List<dynamic>)) {
+            checkIns.add(CheckIn(
+              id: _legacyId('checkin:$habitId', null, date: date),
+              habitId: habitId as String,
+              dateKey: date as String,
+              createdAtMs: nowMs,
+              updatedAtMs: nowMs,
+            ));
+          }
+        });
+      } else if (rawCheckIns is List) {
+        for (final item in rawCheckIns) {
+          final json = Map<String, dynamic>.from(item as Map);
+          final created = json['createdAtMs'] as int? ?? nowMs;
+          checkIns.add(CheckIn(
+            id: (json['id'] as String?)?.isNotEmpty == true
+                ? json['id'] as String
+                : newUuid(),
+            habitId: json['habitId'] as String? ?? '',
+            dateKey: json['date'] as String? ?? '',
+            createdAtMs: created,
+            updatedAtMs: json['updatedAtMs'] as int? ?? created,
+            rev: 1,
+            dirty: true,
+            deletedAtMs: json['deletedAt'] as int?,
+          ));
+        }
+      }
+      checkIns.removeWhere((c) => c.habitId.isEmpty || c.dateKey.isEmpty);
+      return (habits: habits, checkIns: checkIns);
+    } catch (e) {
+      debugPrint('解析旧版备份异常: $e');
+      return null;
+    }
+  }
+
+  /// 旧版记录缺少 id 时生成确定性 UUID（v5），保证迁移重试幂等、不产生重复。
+  static String _legacyId(String name, int? createdAtMs, {String? date}) {
+    final seed = date != null
+        ? 'legacy-checkin:$name:$date'
+        : 'legacy-habit:$name:${createdAtMs ?? 0}';
+    return const Uuid().v5(Namespace.url.value, seed);
+  }
+}
