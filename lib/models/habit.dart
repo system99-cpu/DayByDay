@@ -1,5 +1,24 @@
 import 'package:flutter/material.dart';
 
+/// 严格解析 weekdays：必须是非空整数数组，取值 1..7；重复值去重并排序。
+/// 任何非法输入都抛出 [FormatException]，不做静默修正。
+List<int> parseWeekdaysStrict(Object? value) {
+  if (value is! List) {
+    throw const FormatException('习惯 weekdays 缺失或格式不正确');
+  }
+  if (value.isEmpty) {
+    throw const FormatException('习惯 weekdays 不能为空');
+  }
+  final days = <int>{};
+  for (final item in value) {
+    if (item is! int || item < 1 || item > 7) {
+      throw const FormatException('习惯 weekdays 含非法值');
+    }
+    days.add(item);
+  }
+  return days.toList()..sort();
+}
+
 /// 习惯模型。
 ///
 /// 同步预留字段：`rev`（修订号）、`dirty`（有未同步变更）、`deletedAtMs`（软删除时间，NULL 表示未删除）。
@@ -46,6 +65,8 @@ class Habit {
   bool isScheduledOn(DateTime day) => weekdays.contains(day.weekday);
 
   String get scheduleLabel {
+    if (weekdays.isEmpty) return '未设置';
+    if (weekdays.any((d) => d < 1 || d > 7)) return '频率异常';
     final sorted = [...weekdays]..sort();
     if (sorted.length == 7) return '每天';
     if (sorted.length == 5 &&
@@ -124,10 +145,7 @@ class Habit {
       name: json['name'] as String? ?? '',
       iconCodePoint: json['iconCodePoint'] as int? ?? Icons.flag.codePoint,
       colorValue: json['colorValue'] as int? ?? 0xFF6C8CFF,
-      weekdays: (json['weekdays'] as List<dynamic>?)
-              ?.map((e) => e as int)
-              .toList() ??
-          [1, 2, 3, 4, 5, 6, 7],
+      weekdays: parseWeekdaysStrict(json['weekdays']),
       reminder: json['reminder'] as String? ?? '',
       note: json['note'] as String? ?? '',
       createdAtMs: json['createdAtMs'] as int? ?? 0,

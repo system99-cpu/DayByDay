@@ -83,9 +83,13 @@
 ```
 
 - v2 包含全部同步预留字段（id、createdAt、updatedAt、rev、dirty、deletedAt）。
+- v2 的 `meta` 为可选元数据（`export()` 会写出 `{"deviceId": ...}`）；恢复流程不依赖它，导入校验不要求该字段存在，也不校验其内容。
 - `exportBackup()` 从 SQLite 查询组装（含软删除 tombstone 记录，便于完整备份）。
 - `restoreFromBackup()` 整库覆盖：清空三表后在单事务内导入；导入后所有记录 `dirty=1`（视为本地最新，待未来同步）。
-- 兼容 v1（旧 SharedPreferences 备份）：v1 无 `rev/dirty/deletedAt`，导入时补默认值 `rev=1, dirty=1, deletedAt=null`。
+- 兼容 v1（旧 SharedPreferences 备份）：v1 无 `rev/dirty/deletedAt`，导入时补默认值 `rev=1, dirty=1, deletedAt=null`；支持 v1 信封与两种扁平格式；`deleted:true` 转为 tombstone。
+- 导入前校验（写库之前完成）：检查版本与结构、v2 必填字段及类型、v1 必填 `name`/`weekdays`、weekdays 为非空 1..7 整数（去重排序）、真实日历日期 `yyyy-MM-dd`、重复习惯 id、重复打卡 id、重复 `(habitId,date)`、孤儿打卡（引用不存在的习惯）。
+- 空备份保护：`previewBackup()` 只读预检并返回摘要；`restoreFromBackup(raw, {allowEmpty = false})` 默认拒绝合法但完全为空的备份；设置页在空备份时弹出“确认清空数据？”二次确认，预检与恢复使用同一输入文本。
+- 写入异常：事务回滚，缓存不提前修改，异常向上抛出。
 
 ## 5. SharedPreferences → SQLite 一次性迁移
 
@@ -95,7 +99,7 @@
 
 1. 查 `meta.migrated_from_prefs`；若为 `1`，直接返回。
 2. 读取 SharedPreferences 旧 key；若不存在或为空，写 `migrated_from_prefs=1` 并返回（视为全新安装）。
-3. 解析旧 JSON（失败则**不写**完成标记，记录错误，旧数据原样保留，下次启动重试）。
+3. 解析并校验旧 JSON（失败则**不写**完成标记，记录错误状态 `legacyMigrationError`，旧数据原样保留，下次启动重试；UI 提示“旧数据仍保留，但尚未迁入当前数据库”）。只新增 weekdays 校验：缺失键保持默认每天，显式空数组/非整数/越界拒绝。数据库写入异常不当作格式错误，事务回滚并向上抛出。
 4. 在**单个 SQLite 事务**内插入全部 habits 与 checkIns：
    - id 若为空则生成新 UUID；其余字段按 v1 → v2 补默认值。
    - 插入时 `INSERT OR IGNORE`，保证中途失败回滚后可重复执行且不产生重复。

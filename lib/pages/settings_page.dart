@@ -23,6 +23,30 @@ class SettingsPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
+          if (repo.legacyMigrationError != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: scheme.errorContainer,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.warning_amber_rounded,
+                      color: scheme.onErrorContainer),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      repo.legacyMigrationError!,
+                      style: TextStyle(color: scheme.onErrorContainer),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
           _groupTitle('数据备份', scheme),
           _card(
             children: [
@@ -97,11 +121,9 @@ class SettingsPage extends StatelessWidget {
         ),
       );
 
-  Widget _card({required List<Widget> children}) => Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-        ),
+  Widget _card({required List<Widget> children}) => Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
         clipBehavior: Clip.antiAlias,
         child: Column(children: children),
       );
@@ -201,15 +223,43 @@ class SettingsPage extends StatelessWidget {
     final text = controller.text.trim();
     if (text.isEmpty) return;
     try {
-      await repo.restoreFromBackup(text);
+      // 预检与恢复使用同一输入变量，不二次读取、不改写。
+      final preview = repo.previewBackup(text);
+      if (preview.isEmpty) {
+        if (!context.mounted) return;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('确认清空数据？'),
+            content: const Text('该备份不包含任何习惯或打卡记录，继续导入将清空当前全部数据。'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('继续导入'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true) return;
+      }
+      await repo.restoreFromBackup(text, allowEmpty: preview.isEmpty);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('导入成功')),
       );
-    } catch (_) {
+    } on FormatException {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('导入失败：备份文本格式不正确')),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('导入失败：数据写入异常，原数据保持不变')),
       );
     }
   }

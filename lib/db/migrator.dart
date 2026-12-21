@@ -20,27 +20,31 @@ class Migrator {
 
   static const String migratedKey = 'migrated_from_prefs';
 
-  static Future<void> run({
+  /// 返回格式/校验错误原因；成功或无需迁移时返回 null。
+  /// 数据库写入异常不会被吞掉，会向上抛出（事务由 sqflite 回滚）。
+  static Future<String?> run({
     required Database db,
     required LegacyPrefs legacy,
     required int nowMs,
   }) async {
     final dao = HabitDao(db);
-    if (await dao.getMeta(migratedKey) == '1') return;
+    if (await dao.getMeta(migratedKey) == '1') return null;
 
     final raw = await legacy.readLegacyRaw();
     if (raw == null || raw.trim().isEmpty) {
       // 全新安装，无旧数据可迁移。
       await dao.setMeta(migratedKey, '1');
-      return;
+      return null;
     }
 
-    final parsed = _parseLegacy(raw, nowMs);
-    if (parsed == null) {
-      // 旧数据损坏：不写完成标记，保留旧 key，下次启动重试。
-      debugPrint('旧版备份解析失败，跳过迁移并保留原数据');
-      return;
+    final result = _parseLegacy(raw, nowMs);
+    if (result.parsed == null) {
+      // 旧数据损坏或校验失败：不启动事务、不写完成标记，保留旧 key 与旧数据。
+      final reason = result.error ?? '旧版备份格式不正确';
+      debugPrint('旧版备份解析失败，跳过迁移并保留原数据：$reason');
+      return reason;
     }
+    final parsed = result.parsed!;
 
     await db.transaction((txn) async {
       for (final habit in parsed.habits) {
@@ -86,16 +90,22 @@ class Migrator {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     });
+    return null;
   }
 
-  /// 解析 v1 备份文本；格式错误返回 null。
-  static ({List<Habit> habits, List<CheckIn> checkIns})? _parseLegacy(
+  /// 解析 v1 备份文本；格式或 weekdays 校验错误时 parsed 为 null 并给出原因。
+  static ({
+    ({List<Habit> habits, List<CheckIn> checkIns})? parsed,
+    String? error,
+  }) _parseLegacy(
     String raw,
     int nowMs,
   ) {
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic>) return null;
+      if (decoded is! Map<String, dynamic>) {
+        return (parsed: null, error: '旧版备份不是 JSON 对象');
+      }
       final data = decoded['data'] is Map<String, dynamic>
           ? decoded['data'] as Map<String, dynamic>
           : decoded;
@@ -107,15 +117,16 @@ class Migrator {
             ? json['id'] as String
             : _legacyId(json['name'] as String? ?? '', json['createdAtMs'] as int?);
         final created = json['createdAtMs'] as int? ?? nowMs;
+        final weekdays = _parseLegacyWeekdays(json);
+        if (weekdays == null) {
+          return (parsed: null, error: '习惯 weekdays 为空或含非法值');
+        }
         habits.add(Habit(
           id: id,
           name: json['name'] as String? ?? '',
           iconCodePoint: json['iconCodePoint'] as int? ?? 0,
           colorValue: json['colorValue'] as int? ?? 0,
-          weekdays: (json['weekdays'] as List<dynamic>?)
-                  ?.map((e) => e as int)
-                  .toList() ??
-              [1, 2, 3, 4, 5, 6, 7],
+          weekdays: weekdays,
           reminder: json['reminder'] as String? ?? '',
           note: json['note'] as String? ?? '',
           archived: json['archived'] as bool? ?? false,
@@ -161,11 +172,27 @@ class Migrator {
         }
       }
       checkIns.removeWhere((c) => c.habitId.isEmpty || c.dateKey.isEmpty);
-      return (habits: habits, checkIns: checkIns);
+      return (parsed: (habits: habits, checkIns: checkIns), error: null);
     } catch (e) {
       debugPrint('解析旧版备份异常: $e');
-      return null;
+      return (parsed: null, error: '旧版备份解析异常: $e');
     }
+  }
+
+  /// 旧迁移规则只新增 weekdays 校验：
+  /// 缺失键（或 null）保持默认每天；显式值必须是非空 1..7 整数数组。
+  static List<int>? _parseLegacyWeekdays(Map<String, dynamic> json) {
+    if (!json.containsKey('weekdays') || json['weekdays'] == null) {
+      return [1, 2, 3, 4, 5, 6, 7];
+    }
+    final raw = json['weekdays'];
+    if (raw is! List || raw.isEmpty) return null;
+    final result = <int>[];
+    for (final item in raw) {
+      if (item is! int || item < 1 || item > 7) return null;
+      result.add(item);
+    }
+    return result;
   }
 
   /// 旧版记录缺少 id 时生成确定性 UUID（v5），保证迁移重试幂等、不产生重复。

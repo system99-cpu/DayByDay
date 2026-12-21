@@ -33,8 +33,13 @@ class HabitRepository extends ChangeNotifier {
 
   bool _loaded = false;
   Future<void> _queue = Future.value();
+  String? _legacyMigrationError;
 
   bool get loaded => _loaded;
+
+  /// 旧版数据迁移失败原因；null 表示未失败。
+  /// 失败时旧数据仍保留在 SharedPreferences，但尚未迁入当前数据库。
+  String? get legacyMigrationError => _legacyMigrationError;
 
   /// 活跃习惯（未删除、未归档）。
   List<Habit> get activeHabits {
@@ -50,11 +55,14 @@ class HabitRepository extends ChangeNotifier {
 
   /// 打开数据库后的首次加载：先做一次性迁移，再读取数据。
   Future<void> load() async {
-    await Migrator.run(
+    final migrationError = await Migrator.run(
       db: _db.db,
       legacy: _legacy,
       nowMs: DateTime.now().millisecondsSinceEpoch,
     );
+    _legacyMigrationError = migrationError == null
+        ? null
+        : '旧数据仍保留，但尚未迁入当前数据库：$migrationError';
     await _dao.ensureDeviceId();
     await _reload();
     _loaded = true;
@@ -99,14 +107,33 @@ class HabitRepository extends ChangeNotifier {
   /// 从 SQLite 查询组装 v2 备份信封（含 tombstone）。
   Future<String> exportBackup() => _mutate(() => BackupCodec.export(_dao));
 
+  /// 只读预检备份文本：校验格式并返回摘要，不修改数据库与缓存。
+  ({int version, int habitCount, int checkInCount, bool isEmpty})
+      previewBackup(String raw, {int? nowMs}) {
+    final parsed = BackupCodec.parse(
+      raw,
+      nowMs: nowMs ?? DateTime.now().millisecondsSinceEpoch,
+    );
+    return (
+      version: parsed.version,
+      habitCount: parsed.habits.length,
+      checkInCount: parsed.checkIns.length,
+      isEmpty: parsed.habits.isEmpty && parsed.checkIns.isEmpty,
+    );
+  }
+
   /// 备份恢复：整库覆盖。
   ///
   /// 仅在用户主动“导入备份/换机恢复”时使用。导入后全部记录 `dirty=1`
   /// （等同本地最新变更，待未来同步）。与 `mergeFromRemote` 严格分离。
-  Future<void> restoreFromBackup(String raw) async {
+  /// 默认拒绝合法但完全为空的备份；只有 [allowEmpty] 为 true 才允许清空。
+  Future<void> restoreFromBackup(String raw, {bool allowEmpty = false}) async {
     await _mutate(() async {
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       final parsed = BackupCodec.parse(raw, nowMs: nowMs);
+      if (!allowEmpty && parsed.habits.isEmpty && parsed.checkIns.isEmpty) {
+        throw const FormatException('备份为空，不包含任何习惯或打卡记录');
+      }
       await _dao.replaceAll(
         habits: parsed.habits
             .map((h) => h.copyWith(dirty: true))
@@ -225,7 +252,24 @@ class HabitRepository extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   /// 到 [today] 为止的连续打卡天数（只统计应打卡日：按 weekdays 过滤）。
+  /// 空或含非法 weekdays 时安全返回 0；合法 weekdays 以最早打卡日期为下界，
+  /// 不限制天数上限，并保留创建日前补卡计入连续天数的行为。
   int currentStreak(Habit habit, DateTime today) {
+    final weekdays = habit.weekdays;
+    if (weekdays.isEmpty || weekdays.any((d) => d < 1 || d > 7)) return 0;
+    final checkedDays = _checkIns[habit.id];
+    if (checkedDays == null || checkedDays.isEmpty) return 0;
+    DateTime? earliest;
+    for (final key in checkedDays) {
+      try {
+        final day = parseDateKey(key);
+        if (earliest == null || day.isBefore(earliest)) earliest = day;
+      } catch (_) {
+        continue;
+      }
+    }
+    if (earliest == null) return 0;
+
     final todayOnly = dateOnly(today);
     var cursor = todayOnly;
     // 今天若尚未打卡，不打断昨天以前的连续记录。
@@ -233,7 +277,7 @@ class HabitRepository extends ChangeNotifier {
       cursor = DateTime(cursor.year, cursor.month, cursor.day - 1);
     }
     var streak = 0;
-    while (true) {
+    while (!cursor.isBefore(earliest)) {
       if (!habit.isScheduledOn(cursor)) {
         cursor = DateTime(cursor.year, cursor.month, cursor.day - 1);
         continue;
