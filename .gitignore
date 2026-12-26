@@ -46,3 +46,13 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# CI-001：只从 Git 排除，不删除本地文件
+/android/build/
+/docs/shineday/screenshots/
+/docs/feature-001_rev_dev_001/
+/docs/feature-001_review_v3.zip
+/docs/shineday_review.zip
+/shineday_review.zip
+/feature-001_rev_dev_001_review.zip
+/feature-001_review_v3.md
