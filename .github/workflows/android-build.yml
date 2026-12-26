@@ -140,6 +140,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           {
             echo "apk_name=${APK_NAME}"
+            echo "apk_base=zhiqianli-${VERSION_NAME}-build${BUILD_NUMBER}"
             echo "sha256=${SHA256}"
             echo "size=${SIZE}"
             echo "signature_state=${SIGNATURE_STATE}"
@@ -148,7 +149,7 @@ jobs:
       - name: 上传 APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zhiqianli-${{ steps.verify.outputs.apk_name }}-ci-${{ github.run_number }}
+          name: ${{ steps.verify.outputs.apk_base }}-ci-${{ github.run_number }}
           path: build/dist/${{ steps.verify.outputs.apk_name }}
           retention-days: 14
           if-no-files-found: error
