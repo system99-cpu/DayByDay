@@ -1,0 +1,154 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+
+      - name: 安装 Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 安装 Flutter 3.47.0
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.47.0"
+          cache: true
+
+      - name: 打印工具版本
+        run: |
+          java -version
+          flutter --version
+
+      - name: 获取依赖（使用 pubspec.lock）
+        run: flutter pub get --enforce-lockfile
+
+      - name: 静态检查
+        run: flutter analyze
+
+      - name: 运行全部测试
+        run: flutter test
+
+      - name: 构建 Release APK
+        run: flutter build apk --release --no-tree-shake-icons
+
+      - name: 校验 APK 并生成校验信息
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | awk 'NR==1' | tr -d '\r' | tr -d '[:space:]')"
+          if [[ ! "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$ ]]; then
+            echo "错误：pubspec.yaml 的 version 必须是 <版本名>+<构建号>，当前为: ${VERSION:-空}" >&2
+            exit 1
+          fi
+          VERSION_NAME="${BASH_REMATCH[1]}"
+          BUILD_NUMBER="${BASH_REMATCH[2]}"
+          APK_NAME="zhiqianli-${VERSION_NAME}-build${BUILD_NUMBER}.apk"
+
+          SOURCE_APK="build/app/outputs/flutter-apk/app-release.apk"
+          if [[ ! -f "$SOURCE_APK" ]]; then
+            echo "错误：构建产物不存在: $SOURCE_APK" >&2
+            exit 1
+          fi
+
+          if [[ -z "${ANDROID_HOME:-}" || ! -d "$ANDROID_HOME/build-tools" ]]; then
+            echo "错误：找不到 Android SDK build-tools（ANDROID_HOME=${ANDROID_HOME:-未设置}）" >&2
+            exit 1
+          fi
+          BUILD_TOOLS_DIR="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+          AAPT2="$BUILD_TOOLS_DIR/aapt2"
+          if [[ ! -x "$APKSIGNER" || ! -x "$AAPT2" ]]; then
+            echo "错误：找不到 apksigner / aapt2（$BUILD_TOOLS_DIR）" >&2
+            exit 1
+          fi
+
+          # 1. 签名校验
+          CERTS_FILE="$(mktemp)"
+          if ! "$APKSIGNER" verify --verbose --print-certs "$SOURCE_APK" > "$CERTS_FILE" 2>&1; then
+            cat "$CERTS_FILE" >&2
+            echo "错误：APK 签名校验失败" >&2
+            exit 1
+          fi
+          if ! grep -q "^Verifies" "$CERTS_FILE"; then
+            cat "$CERTS_FILE" >&2
+            echo "错误：APK 签名校验失败" >&2
+            exit 1
+          fi
+          if grep -q "CN=Android Debug" "$CERTS_FILE"; then
+            SIGNATURE_STATE="debug 签名（测试包，非正式发布签名）"
+          else
+            SIGNATURE_STATE="非 debug 签名（未确认为正式发布签名）"
+          fi
+          cat "$CERTS_FILE"
+
+          # 2. 包名与版本校验
+          BADGING="$("$AAPT2" dump badging "$SOURCE_APK" 2>/dev/null | awk 'NR==1')"
+          PACKAGE_NAME="$(printf '%s' "$BADGING" | sed -n "s/.*package: name='\([^']*\)'.*/\1/p")"
+          ACTUAL_NAME="$(printf '%s' "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")"
+          ACTUAL_CODE="$(printf '%s' "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")"
+          if [[ "$PACKAGE_NAME" != "com.funny.habit.daily_habit" ]]; then
+            echo "错误：包名不符（实际 ${PACKAGE_NAME}，期望 com.funny.habit.daily_habit）" >&2
+            exit 1
+          fi
+          if [[ "$ACTUAL_NAME" != "$VERSION_NAME" || "$ACTUAL_CODE" != "$BUILD_NUMBER" ]]; then
+            echo "错误：APK 版本与 pubspec.yaml 不一致（包内 ${ACTUAL_NAME}+${ACTUAL_CODE}，期望 ${VERSION}）" >&2
+            exit 1
+          fi
+
+          # 3. 产物命名、大小与 SHA-256
+          mkdir -p build/dist
+          OUT_APK="build/dist/$APK_NAME"
+          cp "$SOURCE_APK" "$OUT_APK"
+          SHA256="$(sha256sum "$OUT_APK" | awk '{print $1}')"
+          SIZE="$(stat -c %s "$OUT_APK")"
+
+          {
+            echo "## 云端构建校验结果"
+            echo ""
+            echo "| 项目 | 值 |"
+            echo "|---|---|"
+            echo "| 包名 | ${PACKAGE_NAME} |"
+            echo "| 版本 | ${ACTUAL_NAME}+${ACTUAL_CODE} |"
+            echo "| 文件名 | ${APK_NAME} |"
+            echo "| 大小 | ${SIZE} 字节 |"
+            echo "| SHA-256 | \`${SHA256}\` |"
+            echo "| 签名性质 | ${SIGNATURE_STATE} |"
+            echo ""
+            echo "本工作流不上传 GitHub Release。"
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "apk_name=${APK_NAME}"
+            echo "sha256=${SHA256}"
+            echo "size=${SIZE}"
+            echo "signature_state=${SIGNATURE_STATE}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 上传 APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiqianli-${{ steps.verify.outputs.apk_name }}-ci-${{ github.run_number }}
+          path: build/dist/${{ steps.verify.outputs.apk_name }}
+          retention-days: 14
+          if-no-files-found: error
