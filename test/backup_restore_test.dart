@@ -211,8 +211,8 @@ void main() {
       _expectParseRejected('{}');
     });
 
-    test('拒绝未知版本 3', () {
-      _expectParseRejected(_v1Envelope(version: 3));
+    test('拒绝未知版本 4', () {
+      _expectParseRejected(_v1Envelope(version: 4));
     });
 
     test('拒绝字符串类型版本', () {
@@ -538,7 +538,7 @@ void main() {
       final seeded = await _seededRepo();
 
       await expectLater(
-        seeded.repo.restoreFromBackup(_v1Envelope(version: 3)),
+        seeded.repo.restoreFromBackup(_v1Envelope(version: 4)),
         throwsA(isA<FormatException>()),
       );
 

@@ -165,36 +165,39 @@ void main() {
     final h = repo.activeHabits.firstWhere((x) => x.id == 'legacy-habit-1');
     expect(repo.isChecked(h, DateTime(2026, 12, 20)), true);
 
-    // 导出为 v2 且含同步预留字段
-    final v2Raw = await repo.exportBackup();
-    final decoded = jsonDecode(v2Raw) as Map<String, dynamic>;
-    expect(decoded['version'], 2);
+    // 导出为 v3 且含同步预留字段与新增字段
+    final v3Raw = await repo.exportBackup();
+    final decoded = jsonDecode(v3Raw) as Map<String, dynamic>;
+    expect(decoded['version'], 4);
     final data = decoded['data'] as Map<String, dynamic>;
     final habits = data['habits'] as List;
     expect((habits.first as Map)['rev'], isA<int>());
     expect((habits.first as Map)['dirty'], true);
     expect((habits.first as Map).containsKey('deletedAt'), true);
+    expect(data['categories'], isA<List>());
     final checkIns = data['checkIns'] as List;
     expect((checkIns.first as Map).keys, containsAll([
       'id',
       'habitId',
       'date',
       'createdAtMs',
+      'completedAtMs',
       'updatedAtMs',
       'rev',
       'dirty',
       'deletedAt',
+      'note',
     ]));
 
     // 恢复到新库：数据一致，全部 dirty=1
     final restored = await openTestRepository();
-    await restored.restoreFromBackup(v2Raw);
+    await restored.restoreFromBackup(v3Raw);
     expect(restored.activeHabits.length, 2);
     final rh = restored.activeHabits.firstWhere((x) => x.id == 'legacy-habit-1');
     expect(restored.isChecked(rh, DateTime(2026, 12, 20)), true);
     await restored.flush();
 
     // mergeFromRemote 本阶段显式未启用
-    expect(() => restored.mergeFromRemote(v2Raw), throwsUnimplementedError);
+    expect(() => restored.mergeFromRemote(v3Raw), throwsUnimplementedError);
   });
 }

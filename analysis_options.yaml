@@ -18,6 +18,7 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+    - docs/feature-001_rev_dev_001/**
 
 linter:
   # The lint rules applied to this project can be customized in the

@@ -1,16 +1,208 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
+import '../db/app_database.dart';
+import '../db/backup_codec.dart';
+import '../models/habit.dart';
+import '../services/reminder_notification_service.dart';
+import '../services/reminder_sound_service.dart';
 import '../state/habit_repository.dart';
+import '../utils/reminder_sound.dart';
+import '../widgets/confirm_dialogs.dart';
+import '../widgets/swipe_action_tile.dart';
+import 'categories_page.dart';
+import 'habit_edit_page.dart';
+import 'history_page.dart';
 
-/// 设置页：备份导出/导入、已归档习惯管理、关于。
-///
-/// 骨架阶段的备份方式是“复制 JSON 文本 / 粘贴 JSON 文本”，
-/// 不依赖任何服务器，正好对应“零运维个人使用”的定位；
-/// 后续可在此基础上封装 WebDAV 上传或文件选择器。
-class SettingsPage extends StatelessWidget {
+/// 设置页：习惯（分类/音效）、数据备份、已归档习惯管理、关于。
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver {
+  String? _openSwipeId;
+  String? _appVersion;
+  final ReminderNotificationService _notificationService =
+      const ReminderNotificationService();
+  ReminderNotificationPermission _notificationPermission =
+      const ReminderNotificationPermission.unknown();
+  bool _notificationBusy = false;
+
+  String get _backupVersion => 'v${BackupCodec.currentVersion}';
+  String get _schemaVersion => 'v${AppDatabase.version}';
+  String get _supportedBackupVersions => [
+        for (var v = 1; v <= BackupCodec.currentVersion; v++) 'v$v',
+      ].join(' / ');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadAppVersion();
+    _loadNotificationPermission();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 从系统通知设置返回后刷新权限状态。
+    if (state == AppLifecycleState.resumed) {
+      _loadNotificationPermission();
+    }
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted) return;
+      setState(() => _appVersion = '${info.version}+${info.buildNumber}');
+    } catch (_) {
+      // 读取失败时保留占位符，不影响设置页其它内容。
+    }
+  }
+
+  Future<void> _loadNotificationPermission() async {
+    final permission =
+        await _notificationService.getNotificationPermissionStatus();
+    if (!mounted) return;
+    setState(() => _notificationPermission = permission);
+  }
+
+  Future<void> _requestNotificationPermission() async {
+    if (_notificationBusy) return;
+    setState(() => _notificationBusy = true);
+    final permission = await _notificationService.requestNotificationPermission();
+    if (!mounted) return;
+    setState(() {
+      _notificationPermission = permission;
+      _notificationBusy = false;
+    });
+  }
+
+  Future<void> _openNotificationSettings() async {
+    final ok = await _notificationService.openNotificationSettings();
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('无法打开系统通知设置')),
+      );
+    }
+    await _loadNotificationPermission();
+  }
+
+  String _notificationStatusText(ReminderNotificationPermission permission) {
+    switch (permission.status) {
+      case ReminderNotificationPermissionStatus.granted:
+        return '已允许显示提醒通知';
+      case ReminderNotificationPermissionStatus.denied:
+        if (!permission.permissionGranted && permission.canRequestPermission) {
+          return '尚未允许，请点击右侧按钮授权';
+        }
+        if (!permission.permissionGranted) {
+          return '通知权限已拒绝，请在系统设置中开启';
+        }
+        return '系统通知已关闭，请在系统设置中开启';
+      case ReminderNotificationPermissionStatus.unknown:
+        return permission.error ?? '无法获取通知权限状态';
+    }
+  }
+
+  Future<void> _showTestNotificationOptions() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.notifications_active_outlined),
+              title: const Text('系统默认声音'),
+              subtitle: const Text('使用系统默认通知声音'),
+              onTap: () => Navigator.pop(sheetContext, 'default'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.notifications_off_outlined),
+              title: const Text('静音'),
+              subtitle: const Text('只显示通知，不发出声音'),
+              onTap: () => Navigator.pop(sheetContext, 'mute'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.music_note_outlined),
+              title: const Text('自定义声音'),
+              subtitle: const Text('选择系统通知铃声后发送'),
+              onTap: () => Navigator.pop(sheetContext, 'custom'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.clear_all),
+              title: const Text('取消测试通知'),
+              onTap: () => Navigator.pop(sheetContext, 'cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'cancel') {
+      final ok = await _notificationService.cancelTestNotification();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ok ? '已取消测试通知' : '取消失败')),
+      );
+      return;
+    }
+    String? soundUri;
+    String? soundName;
+    if (choice == 'mute') {
+      soundUri = kReminderSoundMuteUri;
+      soundName = '静音';
+    } else if (choice == 'custom') {
+      final selection =
+          await ReminderSoundService().pickNotificationSound();
+      if (!mounted) return;
+      if (selection == null) return;
+      soundUri = selection.uri;
+      soundName = selection.name;
+      if (isMuteReminderSoundUri(soundUri)) {
+        soundName = '静音';
+      }
+    }
+    await _sendTestNotification(soundUri: soundUri, soundName: soundName);
+  }
+
+  Future<void> _sendTestNotification({String? soundUri, String? soundName}) async {
+    final result = await _notificationService.showTestNotification(
+      title: '测试习惯',
+      body: '到时间打卡了',
+      soundUri: soundUri,
+      soundName: soundName,
+    );
+    if (!mounted) return;
+    final String message;
+    if (result.sent) {
+      message = result.fallback
+          ? '测试通知已发送（自定义声音不可用，已使用系统默认声音）'
+          : '测试通知已发送';
+    } else if (result.permissionDenied) {
+      message = '通知权限未开启，无法显示通知';
+    } else {
+      message = '测试通知发送失败：${result.message ?? result.status}';
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+    await _loadNotificationPermission();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,92 +212,342 @@ class SettingsPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          if (repo.legacyMigrationError != null) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: scheme.errorContainer,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.warning_amber_rounded,
-                      color: scheme.onErrorContainer),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      repo.legacyMigrationError!,
-                      style: TextStyle(color: scheme.onErrorContainer),
+      body: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification is ScrollStartNotification &&
+              _openSwipeId != null) {
+            setState(() => _openSwipeId = null);
+          }
+          return false;
+        },
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            if (repo.legacyMigrationError != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: scheme.errorContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.warning_amber_rounded,
+                        color: scheme.onErrorContainer),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        repo.legacyMigrationError!,
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(height: 20),
+            ],
+            _groupTitle('习惯', scheme),
+            _card(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.folder_outlined),
+                  title: const Text('习惯分类'),
+                  subtitle: const Text('管理分类与拖动排序'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    setState(() => _openSwipeId = null);
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const CategoriesPage(),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 56),
+                SwitchListTile(
+                  key: const ValueKey('sound-switch'),
+                  secondary: const Icon(Icons.notifications_active_outlined),
+                  title: const Text('打卡成功音效'),
+                  subtitle: const Text('开启后，打卡成功时播放一段短提示音'),
+                  value: repo.soundEnabled,
+                  onChanged: (value) async {
+                    try {
+                      await repo.setSoundEnabled(value);
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('设置失败，请重试')),
+                      );
+                    }
+                  },
+                ),
+              ],
             ),
             const SizedBox(height: 20),
-          ],
-          _groupTitle('数据备份', scheme),
-          _card(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.upload_file_outlined),
-                title: const Text('导出备份'),
-                subtitle: const Text('复制全部数据的 JSON 文本'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showExport(context, repo),
-              ),
-              const Divider(height: 1, indent: 56),
-              ListTile(
-                leading: const Icon(Icons.download_outlined),
-                title: const Text('导入备份'),
-                subtitle: const Text('粘贴 JSON 文本覆盖当前数据'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showImport(context, repo),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          _groupTitle('已归档习惯（${archived.length}）', scheme),
-          _card(
-            children: archived.isEmpty
-                ? [
-                    ListTile(
-                      leading: Icon(Icons.inbox_outlined,
-                          color: scheme.onSurfaceVariant),
-                      title: Text(
-                        '暂无归档习惯',
-                        style: TextStyle(color: scheme.onSurfaceVariant),
-                      ),
-                    ),
-                  ]
-                : [
-                    for (final habit in archived)
+            _groupTitle('数据备份', scheme),
+            _card(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.upload_file_outlined),
+                  title: const Text('导出备份'),
+                  subtitle: Text('复制全部数据的 JSON 文本（格式 $_backupVersion）'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _showExport(context, repo),
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.download_outlined),
+                  title: const Text('导入备份'),
+                  subtitle: Text(
+                    '粘贴 JSON 文本覆盖当前数据（支持 $_supportedBackupVersions）',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _showImport(context, repo),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            _groupTitle('已归档习惯（${archived.length}）', scheme),
+            _card(
+              children: archived.isEmpty
+                  ? [
                       ListTile(
-                        leading: Icon(habit.icon, color: habit.color),
-                        title: Text(habit.name),
-                        trailing: TextButton(
-                          onPressed: () => repo.archiveHabit(habit.id, archived: false),
-                          child: const Text('恢复'),
+                        leading: Icon(Icons.inbox_outlined,
+                            color: scheme.onSurfaceVariant),
+                        title: Text(
+                          '暂无归档习惯',
+                          style: TextStyle(color: scheme.onSurfaceVariant),
                         ),
                       ),
-                  ],
-          ),
-          const SizedBox(height: 20),
-          _groupTitle('关于', scheme),
-          _card(
-            children: const [
-              ListTile(
-                leading: Icon(Icons.info_outline),
-                title: Text('每日小习惯'),
-                subtitle: Text('版本 1.0.0 · 本地存储 · 数据仅保存在本机'),
-              ),
-            ],
-          ),
-        ],
+                    ]
+                  : [
+                      for (final habit in archived)
+                        Padding(
+                          key: ValueKey('archived-swipe-${habit.id}'),
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: SwipeActionTile(
+                            expanded: _openSwipeId == habit.id,
+                            onExpandedChanged: (open) {
+                              setState(() {
+                                _openSwipeId = open ? habit.id : null;
+                              });
+                            },
+                            actions: [
+                              SwipeAction(
+                                label: '编辑',
+                                icon: Icons.edit_outlined,
+                                color: scheme.primary,
+                                onTap: () => _editArchived(habit),
+                              ),
+                              SwipeAction(
+                                label: '恢复',
+                                icon: Icons.restore,
+                                color: Colors.teal,
+                                onTap: () => _restoreArchived(habit),
+                              ),
+                              SwipeAction(
+                                label: '删除',
+                                icon: Icons.delete_outline,
+                                color: scheme.error,
+                                onTap: () => _deleteArchived(habit),
+                              ),
+                            ],
+                            child: _archivedRow(context, repo, habit),
+                          ),
+                        ),
+                    ],
+            ),
+            const SizedBox(height: 20),
+            _groupTitle('关于', scheme),
+            _card(
+              children: [
+                ListTile(
+                  key: const ValueKey('about-version'),
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('至千里'),
+                  subtitle: Text(
+                    'DayByDay · 版本 ${_appVersion ?? '—'} · 本地存储 · 数据仅保存在本机\n'
+                    '备份格式 $_backupVersion · 数据库 schema $_schemaVersion',
+                  ),
+                  isThreeLine: true,
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            _groupTitle('提醒通知', scheme),
+            _card(
+              children: [
+                ListTile(
+                  key: const ValueKey('notification-permission'),
+                  leading: Icon(
+                    _notificationPermission.isGranted
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_off_outlined,
+                  ),
+                  title: const Text('通知权限'),
+                  subtitle: Text(
+                    '${_notificationStatusText(_notificationPermission)}\n'
+                    '是否允许显示提醒通知：${_notificationPermission.isGranted ? '是' : '否'}',
+                  ),
+                  isThreeLine: true,
+                  trailing: (!_notificationPermission.isGranted &&
+                          _notificationPermission.canRequestPermission)
+                      ? TextButton(
+                          key: const ValueKey('request-notification-permission'),
+                          onPressed:
+                              _notificationBusy ? null : _requestNotificationPermission,
+                          child: const Text('允许通知'),
+                        )
+                      : null,
+                  onTap: (!_notificationPermission.isGranted &&
+                          _notificationPermission.canRequestPermission)
+                      ? _requestNotificationPermission
+                      : _openNotificationSettings,
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  key: const ValueKey('open-notification-settings'),
+                  leading: const Icon(Icons.settings_outlined),
+                  title: const Text('系统通知设置'),
+                  subtitle: const Text('管理通知权限与提醒通知渠道'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _openNotificationSettings,
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  key: const ValueKey('send-test-notification'),
+                  leading: const Icon(Icons.send_outlined),
+                  title: const Text('发送测试通知'),
+                  subtitle: const Text('按声音类型验证通知显示与点击'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _showTestNotificationOptions,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _archivedRow(
+    BuildContext context,
+    HabitRepository repo,
+    Habit habit,
+  ) {
+    String categoryName = habit.timePeriod != null
+        ? habitTimePeriodLabel(habit.timePeriod)
+        : '未分类';
+    if (habit.timePeriod == null) {
+      for (final category in repo.activeCategories) {
+        if (category.id == habit.categoryId) {
+          categoryName = category.name;
+          break;
+        }
+      }
+    }
+    return Material(
+      color: Colors.white,
+      child: ListTile(
+        leading: Icon(habit.icon, color: habit.color),
+        title: Text(habit.name),
+        subtitle: Text('$categoryName · ${habit.scheduleLabel}'),
+        trailing: TextButton(
+          onPressed: () => _restoreArchived(habit),
+          child: const Text('恢复'),
+        ),
+        onTap: () {
+          if (_openSwipeId != null) {
+            setState(() => _openSwipeId = null);
+            return;
+          }
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => HistoryPage(habitId: habit.id),
+            ),
+          );
+        },
+        onLongPress: () {
+          setState(() => _openSwipeId = null);
+          _showArchivedActions(context, habit);
+        },
+      ),
+    );
+  }
+
+  void _showArchivedActions(BuildContext context, Habit habit) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('编辑'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _editArchived(habit);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.restore),
+              title: const Text('恢复'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _restoreArchived(habit);
+              },
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.delete_outline,
+                color: Theme.of(sheetContext).colorScheme.error,
+              ),
+              title: Text(
+                '删除',
+                style: TextStyle(
+                  color: Theme.of(sheetContext).colorScheme.error,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _deleteArchived(habit);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editArchived(Habit habit) async {
+    setState(() => _openSwipeId = null);
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => HabitEditPage(habit: habit)),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _restoreArchived(Habit habit) async {
+    final repo = context.read<HabitRepository>();
+    await repo.archiveHabit(habit.id, archived: false);
+    if (!mounted) return;
+    setState(() => _openSwipeId = null);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('已恢复')),
+    );
+  }
+
+  Future<void> _deleteArchived(Habit habit) async {
+    final confirmed = await confirmDeleteHabit(context, habit);
+    if (!confirmed || !mounted) return;
+    await context.read<HabitRepository>().deleteHabit(habit.id);
+    if (!mounted) return;
+    setState(() => _openSwipeId = null);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('已删除')),
     );
   }
 
@@ -139,7 +581,16 @@ class SettingsPage extends StatelessWidget {
           width: double.maxFinite,
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                '备份格式 $_backupVersion（包含分类、打卡日志、周期设置）。旧版本应用无法导入 $_backupVersion 备份。',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
               const Text('复制下面的文本保存好，在新设备“导入备份”即可恢复。'),
               const SizedBox(height: 12),
               Flexible(
@@ -153,7 +604,10 @@ class SettingsPage extends StatelessWidget {
                   child: SingleChildScrollView(
                     child: SelectableText(
                       data,
-                      style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontFamily: 'monospace',
+                      ),
                     ),
                   ),
                 ),
@@ -194,14 +648,28 @@ class SettingsPage extends StatelessWidget {
           width: double.maxFinite,
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                '支持 $_supportedBackupVersions 备份；导入前会先校验，校验通过后覆盖当前全部数据。',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
               const Text('粘贴之前导出的备份文本，导入后将覆盖当前全部数据。'),
               const SizedBox(height: 12),
               TextField(
                 controller: controller,
                 maxLines: 6,
-                decoration: const InputDecoration(hintText: '{"version":1,"data":...}'),
-                style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                decoration: const InputDecoration(
+                  hintText: '{"version":${BackupCodec.currentVersion},"data":...}',
+                ),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontFamily: 'monospace',
+                ),
               ),
             ],
           ),
@@ -225,27 +693,43 @@ class SettingsPage extends StatelessWidget {
     try {
       // 预检与恢复使用同一输入变量，不二次读取、不改写。
       final preview = repo.previewBackup(text);
-      if (preview.isEmpty) {
-        if (!context.mounted) return;
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('确认清空数据？'),
-            content: const Text('该备份不包含任何习惯或打卡记录，继续导入将清空当前全部数据。'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('继续导入'),
-              ),
+      if (!context.mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(preview.isEmpty ? '确认清空数据？' : '确认导入备份？'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (preview.isEmpty) ...[
+                const Text('该备份不包含任何习惯、打卡记录或分类，继续导入将清空当前全部数据。'),
+              ] else ...[
+                const Text('导入将覆盖当前全部数据，且不可撤销。'),
+              ],
+              const SizedBox(height: 12),
+              Text('版本：v${preview.version}'),
+              const SizedBox(height: 4),
+              Text('习惯数：${preview.habitCount}'),
+              const SizedBox(height: 4),
+              Text('打卡数：${preview.checkInCount}'),
+              const SizedBox(height: 4),
+              Text('分类数：${preview.categoryCount}'),
             ],
           ),
-        );
-        if (confirmed != true) return;
-      }
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(preview.isEmpty ? '继续导入' : '确认导入'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
       await repo.restoreFromBackup(text, allowEmpty: preview.isEmpty);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

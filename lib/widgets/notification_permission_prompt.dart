@@ -1,0 +1,199 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../services/reminder_notification_service.dart';
+
+/// 用户选择“不再提示”后写入的本地标记。
+const String kNotificationPromptSuppressedKey =
+    'notification_startup_prompt_suppressed';
+
+/// 启动时检查通知权限：未授权或状态异常时弹窗提示，
+/// 每次启动都会提示，直到用户勾选“不再提示”。
+class NotificationPermissionPrompt extends StatefulWidget {
+  const NotificationPermissionPrompt({
+    super.key,
+    required this.child,
+    this.service = const ReminderNotificationService(),
+  });
+
+  final Widget child;
+  final ReminderNotificationService service;
+
+  @override
+  State<NotificationPermissionPrompt> createState() =>
+      _NotificationPermissionPromptState();
+}
+
+class _NotificationPermissionPromptState
+    extends State<NotificationPermissionPrompt>
+    with WidgetsBindingObserver {
+  bool _checking = false;
+  bool _dialogOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkPermission());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _handleResume();
+    }
+  }
+
+  Future<void> _handleResume() async {
+    if (!_dialogOpen) {
+      await _checkPermission();
+      return;
+    }
+    // 弹窗开着时去系统设置开启权限，返回后自动关闭弹窗。
+    final permission = await widget.service.getNotificationPermissionStatus();
+    if (!mounted) return;
+    if (permission.isGranted && _dialogOpen) {
+      _dialogOpen = false;
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+  }
+
+  Future<void> _checkPermission() async {
+    if (_checking) return;
+    _checking = true;
+    try {
+      while (mounted) {
+        final prefs = await SharedPreferences.getInstance();
+        if (prefs.getBool(kNotificationPromptSuppressedKey) == true) break;
+        final permission = await widget.service
+            .getNotificationPermissionStatus();
+        if (!mounted) break;
+        // 非 Android 或通道不可用时无法判断，不弹窗。
+        if (!permission.platformSupported) break;
+        if (permission.isGranted) {
+          if (_dialogOpen) {
+            _dialogOpen = false;
+            Navigator.of(context, rootNavigator: true).pop();
+          }
+          break;
+        }
+        if (_dialogOpen) break;
+        _dialogOpen = true;
+        final result = await showDialog<_PromptResult>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => _NotificationPromptDialog(permission: permission),
+        );
+        _dialogOpen = false;
+        if (!mounted || result == null) break;
+        if (result.dontAskAgain) {
+          await prefs.setBool(kNotificationPromptSuppressedKey, true);
+        }
+        if (result.action != 'open' || result.dontAskAgain) break;
+        if (permission.canRequestPermission) {
+          await widget.service.requestNotificationPermission();
+          // 回到循环：仍未授权时再次提示，直到勾选“不再提示”。
+        } else {
+          await widget.service.openNotificationSettings();
+          // 从系统设置返回时由 resumed 触发重新检查。
+          break;
+        }
+      }
+    } finally {
+      _checking = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _PromptResult {
+  const _PromptResult(this.action, {this.dontAskAgain = false});
+
+  final String action;
+  final bool dontAskAgain;
+}
+
+class _NotificationPromptDialog extends StatefulWidget {
+  const _NotificationPromptDialog({required this.permission});
+
+  final ReminderNotificationPermission permission;
+
+  @override
+  State<_NotificationPromptDialog> createState() =>
+      _NotificationPromptDialogState();
+}
+
+class _NotificationPromptDialogState extends State<_NotificationPromptDialog> {
+  bool _dontAskAgain = false;
+
+  String get _message {
+    final p = widget.permission;
+    if (p.status == ReminderNotificationPermissionStatus.unknown) {
+      final detail = (p.error == null || p.error!.isEmpty) ? '' : '：${p.error}';
+      return '无法确认通知权限状态$detail。请在系统设置中检查“至千里”的通知权限。';
+    }
+    return '提醒功能需要通知权限。当前未开启通知权限，到点提醒将无法显示。请在系统设置中允许“至千里”发送通知。';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      // 返回键等同“稍后”，保留“不再提示”的勾选状态，避免关闭后丢失选择。
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        Navigator.pop(
+          context,
+          _PromptResult('later', dontAskAgain: _dontAskAgain),
+        );
+      },
+      child: AlertDialog(
+        key: const ValueKey('notification-permission-dialog'),
+        title: const Text('开启通知权限'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_message),
+            CheckboxListTile(
+              key: const ValueKey('notification-prompt-suppress'),
+              value: _dontAskAgain,
+              onChanged: (value) =>
+                  setState(() => _dontAskAgain = value ?? false),
+              title: const Text('不再提示'),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('notification-prompt-later'),
+            onPressed: () => Navigator.pop(
+              context,
+              _PromptResult('later', dontAskAgain: _dontAskAgain),
+            ),
+            child: const Text('稍后'),
+          ),
+          TextButton(
+            key: const ValueKey('notification-prompt-open'),
+            onPressed: () => Navigator.pop(
+              context,
+              _PromptResult('open', dontAskAgain: _dontAskAgain),
+            ),
+            child: const Text('去开启'),
+          ),
+        ],
+      ),
+    );
+  }
+}
