@@ -13,6 +13,8 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.Settings
 import android.util.Log
 
@@ -333,9 +335,52 @@ class ReminderNotifications(
     }
 
     /**
-     * 显示习惯定时提醒：标题为习惯名称，点击通知打开应用并定位到该习惯。
+     * 主动播放提醒声音与振动，避免系统把通知降级为静音时用户完全无感知。
+     * 由 AlarmManager 触发时调用，不依赖通知渠道的重要性设置。
      */
-    fun showHabitReminder(
+    fun playReminderAlert(rawSoundUri: String?) {
+        try {
+            val normalized = ReminderNotificationLogic.normalizeSoundUri(rawSoundUri)
+            val state = ReminderNotificationLogic.soundStateOf(rawSoundUri)
+            val uri = when (state) {
+                ReminderNotificationLogic.SoundState.MUTE -> null
+                ReminderNotificationLogic.SoundState.DEFAULT ->
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                else -> if (normalized.isNullOrBlank()) {
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                } else {
+                    Uri.parse(normalized)
+                }
+            }
+            if (state != ReminderNotificationLogic.SoundState.MUTE && uri != null) {
+                try {
+                    val ringtone = RingtoneManager.getRingtone(context, uri)
+                    ringtone?.play()
+                } catch (e: Exception) {
+                    Log.w(TAG, "播放提醒声音失败：${e.message}")
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "解析提醒声音失败：${e.message}")
+        }
+        // 振动：部分 ROM 默认不振，主动触发一次短振动。
+        try {
+            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            if (vibrator != null && vibrator.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(
+                        VibrationEffect.createOneShot(600, VibrationEffect.DEFAULT_AMPLITUDE),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(600)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "触发振动失败：${e.message}")
+        }
+    }
+
         habitId: String,
         habitName: String,
         seriesKey: String,

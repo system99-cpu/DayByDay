@@ -243,7 +243,10 @@ object ReminderScheduler {
         val suppressed = config.suppressToday &&
             ReminderScheduleLogic.isSameLocalDay(fireAtMs, now, zone)
         if (!suppressed) {
-            ReminderNotifications(context).showHabitReminder(
+            val notifier = ReminderNotifications(context)
+            // 主动播放声音/振动，避免系统降级通知为静音时无感知。
+            notifier.playReminderAlert(config.soundUri)
+            notifier.showHabitReminder(
                 habitId = habitId,
                 habitName = config.habitName,
                 seriesKey = seriesKey,
