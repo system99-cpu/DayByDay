@@ -101,7 +101,7 @@ void main() {
         await tester.tap(find.text('喝水'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('确认打卡'));
-        await tester.pump();
+        await tester.pumpAndSettle();
         await tester.runAsync(() async {
           await Future.delayed(const Duration(milliseconds: 100));
         });
