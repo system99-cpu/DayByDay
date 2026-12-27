@@ -381,6 +381,10 @@ class ReminderNotifications(
         }
     }
 
+    /**
+     * 显示习惯定时提醒：标题为习惯名称，点击通知打开应用并定位到该习惯。
+     */
+    fun showHabitReminder(
         habitId: String,
         habitName: String,
         seriesKey: String,
