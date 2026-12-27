@@ -398,6 +398,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('open-notification-settings')),
         200,
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
 
@@ -419,6 +420,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('send-test-notification')),
         200,
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.byKey(const ValueKey('send-test-notification')));
       await tester.pumpAndSettle();
