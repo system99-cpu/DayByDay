@@ -144,7 +144,7 @@ object ReminderScheduler {
                 instance.habitId,
                 instance.fireAtMs,
                 PendingIntent.FLAG_UPDATE_CURRENT,
-            )
+            ) ?: return false
             if (canScheduleExact(context)) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, instance.fireAtMs, pi)
             } else {
