@@ -206,7 +206,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
           TextField(
             controller: _nameController,
             maxLength: 20,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: tr('习惯名称'),
               hintText: tr('例如：早起、喝水、阅读'),
               counterText: '',
@@ -385,7 +385,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
               minLines: 3,
               maxLines: 6,
               maxLength: 500,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: tr('详情内容'),
                 hintText: tr('打卡前会先展示这段内容，确认后再完成打卡'),
               ),
@@ -424,7 +424,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
               controller: _encouragementController,
               maxLines: 1,
               maxLength: 60,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: tr('鼓励语（必填）'),
                 hintText: kDefaultEncouragement,
               ),
@@ -438,7 +438,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
             controller: _noteController,
             maxLines: 2,
             maxLength: 100,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: tr('备注（可选）'),
               hintText: tr('提醒自己为什么要坚持'),
             ),

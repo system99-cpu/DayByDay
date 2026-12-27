@@ -119,7 +119,7 @@ class _PostNoteSheetState extends State<_PostNoteSheet> {
               minLines: 2,
               maxLength: 500,
               autofocus: false,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: tr('写点此刻的感受……（可选）'),
               ),
             ),
@@ -418,7 +418,7 @@ class _EditNoteDialogState extends State<_EditNoteDialog> {
           controller: _controller,
           maxLines: 5,
           maxLength: 500,
-          decoration: const InputDecoration(hintText: tr('写点此刻的感受……')),
+          decoration: InputDecoration(hintText: tr('写点此刻的感受……')),
         ),
       ),
       actions: [
