@@ -33,6 +33,17 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   ReminderNotificationPermission _notificationPermission =
       const ReminderNotificationPermission.unknown();
 
+  String _languageLabel(AppLanguage language) {
+    switch (language) {
+      case AppLanguage.system:
+        return '跟随系统';
+      case AppLanguage.zh:
+        return '中文';
+      case AppLanguage.en:
+        return 'English';
+    }
+  }
+
   String get _backupVersion => 'v${BackupCodec.currentVersion}';
   String get _schemaVersion => 'v${AppDatabase.version}';
   String get _supportedBackupVersions => [
@@ -202,7 +213,47 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     final archived = repo.archivedHabits;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
+      appBar: AppBar(
+        title: const Text('设置'),
+        actions: [
+          PopupMenuButton<AppLanguage>(
+            key: const ValueKey('language-menu'),
+            tooltip: tr('语言'),
+            onSelected: _setLanguage,
+            itemBuilder: (context) => [
+              for (final option in const [
+                (AppLanguage.system, '跟随系统'),
+                (AppLanguage.zh, '中文'),
+                (AppLanguage.en, 'English'),
+              ])
+                PopupMenuItem<AppLanguage>(
+                  key: ValueKey('language-${option.$1.name}'),
+                  value: option.$1,
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(option.$2)),
+                      if (LocaleController.instance.language == option.$1)
+                        const Icon(Icons.check, size: 18),
+                    ],
+                  ),
+                ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.language, size: 18),
+                  const SizedBox(width: 4),
+                  const Text('语言'),
+                  const SizedBox(width: 4),
+                  Text(_languageLabel(LocaleController.instance.language)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
       body: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           if (notification is ScrollStartNotification &&
@@ -241,38 +292,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
             _groupTitle('习惯', scheme),
             _card(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 12, 4),
-                  child: Row(
-                    children: [
-                      const Text('语言'),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Wrap(
-                          spacing: 6,
-                          children: [
-                            for (final option in const [
-                              (AppLanguage.system, '跟随系统'),
-                              (AppLanguage.zh, '中文'),
-                              (AppLanguage.en, 'English'),
-                            ])
-                              ChoiceChip(
-                                key: ValueKey('language-${option.$1.name}'),
-                                label: Text(option.$2),
-                                selected: LocaleController.instance.language ==
-                                    option.$1,
-                                visualDensity: VisualDensity.compact,
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
-                                onSelected: (_) => _setLanguage(option.$1),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1, indent: 56),
                 ListTile(
                   leading: const Icon(Icons.folder_outlined),
                   title: const Text('习惯分类'),
