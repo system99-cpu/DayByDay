@@ -69,6 +69,11 @@ void main() {
   });
 
   group('UX7 打卡小红花', () {
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      await LocaleController.instance.setLanguage(AppLanguage.zh);
+    });
+
     testWidgets('第 N 次打卡弹出 N 朵花并显示鼓励语，完成时祝贺', (tester) async {
       late HabitRepository repo;
       await tester.runAsync(() async {

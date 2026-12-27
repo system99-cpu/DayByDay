@@ -54,14 +54,20 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    LocaleController.instance.addListener(_onLanguageChanged);
     _loadAppVersion();
     _loadNotificationPermission();
   }
 
   @override
   void dispose() {
+    LocaleController.instance.removeListener(_onLanguageChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onLanguageChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
