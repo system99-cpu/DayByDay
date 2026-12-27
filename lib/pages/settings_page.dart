@@ -68,7 +68,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
   void _onLanguageChanged() {
     // ignore: avoid_print
-    print('SETTINGS_LANG_CHANGED active=$activeLanguageCode mounted=$mounted');
+    print('SETTINGS_LANG_CHANGED active=$activeLanguageCode tr_set=${tr("设置")} mounted=$mounted');
     if (mounted) setState(() {});
   }
 
