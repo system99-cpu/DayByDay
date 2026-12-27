@@ -50,7 +50,7 @@ jobs:
         run: flutter test
 
       - name: 运行 Android 提醒排期单元测试
-        run: cd android && ./gradlew testDebugUnitTest --no-daemon
+        run: cd android && ./gradlew :app:testDebugUnitTest --no-daemon
 
   # 仅 main 推送与手动触发执行；PR 不进入本 job，因此接触不到正式签名 Secrets。
   release:
