@@ -2,7 +2,7 @@ import 'package:flutter/material.dart' as m;
 
 import 'app_localizations.dart';
 /// 与 Flutter `Text` 兼容的本地化文本组件：构建时把文案翻译为当前语言。
-class Text extends m.StatelessWidget {
+class Text extends m.StatefulWidget {
   const Text(
     this.data, {
     super.key,
@@ -37,22 +37,43 @@ class Text extends m.StatelessWidget {
   final m.Color? selectionColor;
 
   @override
+  State<Text> createState() => _LocalizedTextState();
+}
+
+class _LocalizedTextState extends m.State<Text> {
+  @override
+  void initState() {
+    super.initState();
+    LocaleController.instance.addListener(_onLanguageChanged);
+  }
+
+  @override
+  void dispose() {
+    LocaleController.instance.removeListener(_onLanguageChanged);
+    super.dispose();
+  }
+
+  void _onLanguageChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   m.Widget build(m.BuildContext context) {
     return m.Text(
-      tr(data),
-      style: style,
-      strutStyle: strutStyle,
-      textAlign: textAlign,
-      textDirection: textDirection,
-      locale: locale,
-      softWrap: softWrap,
-      overflow: overflow,
-      textScaler: textScaler,
-      maxLines: maxLines,
-      semanticsLabel: semanticsLabel,
-      textWidthBasis: textWidthBasis,
-      textHeightBehavior: textHeightBehavior,
-      selectionColor: selectionColor,
+      tr(widget.data),
+      style: widget.style,
+      strutStyle: widget.strutStyle,
+      textAlign: widget.textAlign,
+      textDirection: widget.textDirection,
+      locale: widget.locale,
+      softWrap: widget.softWrap,
+      overflow: widget.overflow,
+      textScaler: widget.textScaler,
+      maxLines: widget.maxLines,
+      semanticsLabel: widget.semanticsLabel,
+      textWidthBasis: widget.textWidthBasis,
+      textHeightBehavior: widget.textHeightBehavior,
+      selectionColor: widget.selectionColor,
     );
   }
 }

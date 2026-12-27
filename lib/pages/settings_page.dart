@@ -67,8 +67,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   }
 
   void _onLanguageChanged() {
-    // ignore: avoid_print
-    print('SETTINGS_LANG_CHANGED active=$activeLanguageCode tr_set=${tr("设置")} mounted=$mounted');
     if (mounted) setState(() {});
   }
 
@@ -81,8 +79,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   }
 
   void _setLanguage(AppLanguage language) {
-    // ignore: avoid_print
-    print('SETTINGS_SET_LANGUAGE ${language.name}');
     LocaleController.instance.setLanguage(language);
     if (mounted) setState(() {});
   }
@@ -218,8 +214,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
-    // ignore: avoid_print
-    print('SETTINGS_BUILD active=$activeLanguageCode');
     final repo = context.watch<HabitRepository>();
     final scheme = Theme.of(context).colorScheme;
     final archived = repo.archivedHabits;

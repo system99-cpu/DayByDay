@@ -12,6 +12,8 @@ void showCheckinCelebration(
   String? encouragement,
 }) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  // ignore: avoid_print
+  print('CELEBRATION overlay=${overlay != null} count=$count');
   if (overlay == null) return;
   _CheckinCelebrationHost.show(
     overlay,
