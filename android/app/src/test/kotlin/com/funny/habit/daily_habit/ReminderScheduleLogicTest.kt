@@ -127,7 +127,7 @@ class ReminderScheduleLogicTest {
             ),
             fireTimes,
         )
-        // 08:00 已过：只保留 20:00 的三次。
+        // 08:00 已过：今天只保留 20:00 的三次；08:00 序列下一次直接到明天 08:00。
         val afternoon = ReminderScheduleLogic.nextInstances(
             listOf(cfg),
             ms(2026, 12, 28, 9, 0),
@@ -138,6 +138,7 @@ class ReminderScheduleLogicTest {
                 ms(2026, 12, 28, 20, 0),
                 ms(2026, 12, 28, 20, 5),
                 ms(2026, 12, 28, 20, 10),
+                ms(2026, 12, 29, 8, 0),
             ),
             afternoon.map { it.fireAtMs }.sorted(),
         )
@@ -255,12 +256,12 @@ class ReminderScheduleLogicTest {
             ms(2026, 12, 28, 8, 6),
             zone,
         )
+        // 每条序列只保留一次：08:10 序列是今天 08:10；08:00、08:05 序列已过期，排到明天。
         assertEquals(
             listOf(
                 ms(2026, 12, 28, 8, 10),
                 ms(2026, 12, 29, 8, 0),
                 ms(2026, 12, 29, 8, 5),
-                ms(2026, 12, 29, 8, 10),
             ),
             instances.map { it.fireAtMs }.sorted(),
         )
@@ -365,7 +366,8 @@ class ReminderScheduleLogicTest {
             ms(2026, 12, 28, 8, 0),
             onlyASuppressed.filter { it.habitId == "b" }.minOf { it.fireAtMs },
         )
-        assertEquals(5, onlyASuppressed.size)
+        // a 明天 2 条 + b 今天 2 条 + c 周三 3 条 = 7 条。
+        assertEquals(7, onlyASuppressed.size)
     }
 
     @Test
