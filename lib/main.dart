@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
 import 'db/app_database.dart';
@@ -61,6 +62,11 @@ class _DailyHabitAppState extends State<DailyHabitApp>
             theme: _buildTheme(),
             locale: controller.materialLocale,
             supportedLocales: const [Locale('zh'), Locale('en')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             home: const _Root(),
           );
         },
