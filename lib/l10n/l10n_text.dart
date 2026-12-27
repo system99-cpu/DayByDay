@@ -37,7 +37,7 @@ class Text extends m.StatefulWidget {
   final m.Color? selectionColor;
 
   @override
-  State<Text> createState() => _LocalizedTextState();
+  m.State<Text> createState() => _LocalizedTextState();
 }
 
 class _LocalizedTextState extends m.State<Text> {
