@@ -208,6 +208,14 @@ final List<(RegExp, String Function(RegExpMatch))> _patternRules = [
     (m) => 'Archived "${m[1]}"',
   ),
   (
+    RegExp(r'^今日提醒：(.+)$'),
+    (m) => 'Reminder: ${m[1]}',
+  ),
+  (
+    RegExp(r'^已完成：(.+)$'),
+    (m) => 'Completed: ${m[1]}',
+  ),
+  (
     RegExp(r'^撤销 (\d+)月(\d+)日 的打卡？$'),
     (m) => 'Undo the check-in for ${_monthDay(m[1]!, m[2]!)}?',
   ),
@@ -560,6 +568,20 @@ const Map<String, String> _en = {
   '关于': 'About',
   '提醒通知': 'Reminder Notifications',
   '系统通知权限设置': 'System Notification Permission',
+  '精确闹钟权限设置': 'Exact Alarm Permission',
+  '已允许精确闹钟，提醒可准时触发':
+      'Exact alarms allowed. Reminders can fire on time.',
+  '未开启精确闹钟权限，提醒可能延迟，点击前往系统设置开启':
+      'Exact alarm permission is off. Reminders may be late. Tap to open system settings.',
+  '当前系统不需要精确闹钟权限': 'This system does not need exact alarm permission',
+  '无法获取精确闹钟权限状态': 'Cannot read exact alarm permission status',
+  '无法打开精确闹钟设置': 'Cannot open exact alarm settings',
+  '精确闹钟权限未开启': 'Exact alarm permission is off',
+  '未开启精确闹钟权限时，定时提醒可能延迟。请在系统设置中允许“至千里”设置精确闹钟。':
+      'Without exact alarm permission, reminders may be late. Allow exact alarms for the app in system settings.',
+  '暂不开启': 'Not now',
+  '今日提醒：': 'Reminder: ',
+  '未找到对应的习惯': 'Could not find that habit',
   '发送测试通知': 'Send Test Notification',
   '按声音类型验证通知显示与点击':
       'Verify notification display and tap by sound type',

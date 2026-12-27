@@ -59,6 +59,14 @@ const Map<String, int> kHabitTimePeriodDefaultMinutes = {
   'evening': 18 * 60,
 };
 
+/// 单条提醒设置：时间（HH:mm）与重复次数（1–3）。
+class ReminderSpec {
+  const ReminderSpec({required this.time, required this.repeatCount});
+
+  final String time;
+  final int repeatCount;
+}
+
 /// 习惯模型。
 ///
 /// 同步预留字段：`rev`（修订号）、`dirty`（有未同步变更）、`deletedAtMs`（软删除时间，NULL 表示未删除）。
@@ -305,6 +313,51 @@ class Habit {
       result.add(reminder.trim());
     }
     return result;
+  }
+
+  /// 解析提醒时间与重复次数（供定时提醒调度使用）。
+  ///
+  /// 忽略非法项；重复次数限定 1–3；同一时间出现多次时取最大重复次数，
+  /// 并按时间升序返回。无有效项时回退到旧 `reminder` 字段（重复 1 次）。
+  List<ReminderSpec> get reminderSpecs {
+    final merged = <String, int>{};
+    void add(String raw, int repeat) {
+      final time = raw.trim();
+      if (_reminderMinutes(time) == null) return;
+      final count = repeat.clamp(1, 3);
+      final current = merged[time];
+      if (current == null || count > current) merged[time] = count;
+    }
+
+    try {
+      final decoded = jsonDecode(reminderTimes);
+      if (decoded is List) {
+        for (final item in decoded) {
+          if (item is Map) {
+            final raw = item['time'];
+            if (raw is! String) continue;
+            final rc = item['repeatCount'];
+            var repeat = 1;
+            if (rc is int && rc >= 1) {
+              repeat = rc;
+            } else if (rc is num && rc >= 1) {
+              repeat = rc.round();
+            }
+            add(raw, repeat);
+          } else if (item is String) {
+            add(item, 1);
+          }
+        }
+      }
+    } catch (_) {}
+    if (merged.isEmpty && _reminderMinutes(reminder) != null) {
+      add(reminder, 1);
+    }
+    final times = merged.keys.toList()..sort();
+    return [
+      for (final time in times)
+        ReminderSpec(time: time, repeatCount: merged[time]!),
+    ];
   }
 
   /// 最早提醒时间的分钟数；无有效提醒时间返回 null。

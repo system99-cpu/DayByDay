@@ -7,6 +7,7 @@ import '../db/habit_dao.dart' show CheckInResult;
 import '../l10n/app_localizations.dart';
 import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
+import '../services/reminder_scheduler_service.dart';
 import '../services/sound_service.dart';
 import '../state/habit_repository.dart';
 import '../utils/date_utils.dart';
@@ -44,6 +45,8 @@ class _HomePageState extends State<HomePage> {
   bool _showDeleted = false;
   String _selectedNav = 'pending';
   final Set<String> _collapsed = <String>{};
+  String? _highlightHabitId;
+  Timer? _highlightTimer;
   late final SoundPlayer _soundPlayer;
   late final bool _ownsSoundPlayer;
 
@@ -52,14 +55,80 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _ownsSoundPlayer = widget.soundPlayer == null;
     _soundPlayer = widget.soundPlayer ?? AudioplayersSoundPlayer();
+    ReminderSchedulerService.pendingHabitId.addListener(_onReminderTapChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _consumePendingReminderTap());
   }
 
   @override
   void dispose() {
+    ReminderSchedulerService.pendingHabitId.removeListener(_onReminderTapChanged);
+    _highlightTimer?.cancel();
     if (_ownsSoundPlayer) {
       unawaited(_soundPlayer.dispose());
     }
     super.dispose();
+  }
+
+  void _onReminderTapChanged() {
+    _consumePendingReminderTap();
+  }
+
+  /// 处理通知点击：切回今天，定位并高亮对应习惯（不自动打卡）。
+  void _consumePendingReminderTap() {
+    final habitId = ReminderSchedulerService.pendingHabitId.value;
+    if (habitId == null || !mounted) return;
+    ReminderSchedulerService.pendingHabitId.value = null;
+    _openHabitFromReminder(habitId);
+  }
+
+  void _openHabitFromReminder(String habitId) {
+    final repo = context.read<HabitRepository>();
+    Habit? target;
+    for (final h in repo.visibleHabits) {
+      if (h.id == habitId) {
+        target = h;
+        break;
+      }
+    }
+    if (target == null) {
+      _snack('未找到对应的习惯');
+      return;
+    }
+    if (target.archived) {
+      _snack('「${target.name}」已归档');
+      return;
+    }
+    final habit = target;
+    final today = dateOnly(DateTime.now());
+    final done = repo.isChecked(habit, today);
+    setState(() {
+      _openSwipeHabitId = null;
+      _selectedDay = today;
+      _showDeleted = false;
+      _filter = null;
+      _collapsed.clear();
+      _selectedNav = done ? 'completed' : 'pending';
+      _showCompleted = done;
+      _highlightHabitId = habit.id;
+    });
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _highlightHabitId = null);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final cardContext =
+          GlobalObjectKey('reminder-habit-${habit.id}').currentContext;
+      if (cardContext != null) {
+        Scrollable.ensureVisible(
+          cardContext,
+          duration: const Duration(milliseconds: 300),
+          alignment: 0.3,
+        );
+      }
+      if (mounted) {
+        _snack(done ? '已完成：${habit.name}' : '今日提醒：${habit.name}');
+      }
+    });
   }
 
   void _snack(String text) {
@@ -778,6 +847,7 @@ class _HomePageState extends State<HomePage> {
                                         }
                                       });
                                     },
+                                    highlightId: _highlightHabitId,
                                     actionsBuilder: _habitActions,
                                   ),
                           ),
@@ -1002,6 +1072,7 @@ class _HabitGrid extends StatelessWidget {
     required this.onLongPress,
     required this.openSwipeId,
     this.onSwipeChanged,
+    this.highlightId,
     required this.actionsBuilder,
   });
 
@@ -1014,6 +1085,7 @@ class _HabitGrid extends StatelessWidget {
   final ValueChanged<Habit> onLongPress;
   final String? openSwipeId;
   final void Function(String habitId, bool open)? onSwipeChanged;
+  final String? highlightId;
   final List<SwipeAction> Function(Habit) actionsBuilder;
 
   @override
@@ -1048,9 +1120,11 @@ class _HabitGrid extends StatelessWidget {
           },
           actions: actionsBuilder(habit),
           child: _HabitGridCard(
+            key: GlobalObjectKey('reminder-habit-${habit.id}'),
             habit: habit,
             repo: repo,
             selectedDay: selectedDay,
+            highlighted: highlightId == habit.id,
             onTap: () => onTap(habit),
             onLongPress: () => onLongPress(habit),
           ),
@@ -1062,9 +1136,11 @@ class _HabitGrid extends StatelessWidget {
 
 class _HabitGridCard extends StatelessWidget {
   const _HabitGridCard({
+    super.key,
     required this.habit,
     required this.repo,
     required this.selectedDay,
+    this.highlighted = false,
     required this.onTap,
     required this.onLongPress,
   });
@@ -1072,6 +1148,7 @@ class _HabitGridCard extends StatelessWidget {
   final Habit habit;
   final HabitRepository repo;
   final DateTime selectedDay;
+  final bool highlighted;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
@@ -1100,9 +1177,12 @@ class _HabitGridCard extends StatelessWidget {
               : Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: completed
-                ? color.withValues(alpha: 0.45)
-                : const Color(0xFFEDECF5),
+            color: highlighted
+                ? scheme.primary
+                : completed
+                    ? color.withValues(alpha: 0.45)
+                    : const Color(0xFFEDECF5),
+            width: highlighted ? 2 : 1,
           ),
         ),
         padding: const EdgeInsets.all(8),

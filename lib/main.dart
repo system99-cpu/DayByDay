@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +8,8 @@ import 'db/app_database.dart';
 import 'l10n/app_localizations.dart';
 import 'l10n/l10n_text.dart';
 import 'pages/main_shell.dart';
+import 'services/reminder_scheduler_service.dart';
+import 'services/reminder_sync_coordinator.dart';
 import 'state/habit_repository.dart';
 import 'storage/legacy_prefs.dart';
 import 'widgets/notification_permission_prompt.dart';
@@ -15,13 +19,20 @@ Future<void> main() async {
   final repo = HabitRepository(db, legacy: LegacyPrefs());
   await repo.load();
   await LocaleController.instance.load();
-  runApp(DailyHabitApp(repository: repo));
+  await ReminderSchedulerService.initializeTapHandling();
+  final coordinator = ReminderSyncCoordinator(repo);
+  runApp(DailyHabitApp(repository: repo, reminderCoordinator: coordinator));
 }
 
 class DailyHabitApp extends StatefulWidget {
-  const DailyHabitApp({super.key, required this.repository});
+  const DailyHabitApp({
+    super.key,
+    required this.repository,
+    this.reminderCoordinator,
+  });
 
   final HabitRepository repository;
+  final ReminderSyncCoordinator? reminderCoordinator;
 
   @override
   State<DailyHabitApp> createState() => _DailyHabitAppState();
@@ -34,10 +45,15 @@ class _DailyHabitAppState extends State<DailyHabitApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     LocaleController.instance.load();
+    final coordinator = widget.reminderCoordinator;
+    if (coordinator != null) {
+      unawaited(coordinator.start());
+    }
   }
 
   @override
   void dispose() {
+    widget.reminderCoordinator?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

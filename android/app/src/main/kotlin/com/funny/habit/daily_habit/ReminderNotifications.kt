@@ -332,6 +332,78 @@ class ReminderNotifications(
         )
     }
 
+    /**
+     * 显示习惯定时提醒：标题为习惯名称，点击通知打开应用并定位到该习惯。
+     */
+    fun showHabitReminder(
+        habitId: String,
+        habitName: String,
+        seriesKey: String,
+        rawSoundUri: String?,
+    ): Map<String, Any?> {
+        val status = permissionStatus()
+        if (status["status"] != "granted") {
+            return mapOf(
+                "status" to "permission_denied",
+                "message" to "通知权限未开启，无法显示提醒",
+            )
+        }
+        val channelResult = ensureChannel(rawSoundUri)
+        if (channelResult["status"] == "error") {
+            return mapOf(
+                "status" to "error",
+                "message" to channelResult["message"],
+                "channelId" to channelResult["channelId"],
+            )
+        }
+        val channelId = channelResult["channelId"] as String
+        val notificationId = ReminderScheduleLogic.notificationIdFor(seriesKey)
+        return try {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                action = ACTION_OPEN_HABIT_REMINDER
+                putExtra(EXTRA_REMINDER_HABIT_ID, habitId)
+                flags = ReminderNotificationLogic.TAP_INTENT_FLAGS
+            }
+            val contentIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, channelId)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context).apply {
+                    setPriority(Notification.PRIORITY_HIGH)
+                }
+            }
+            val title = habitName.trim().ifEmpty { "至千里" }
+            val notification = builder
+                .setSmallIcon(R.drawable.ic_stat_reminder)
+                .setContentTitle(title)
+                .setContentText(ReminderNotificationLogic.BODY_DEFAULT)
+                .setContentIntent(contentIntent)
+                .setAutoCancel(true)
+                .setWhen(System.currentTimeMillis())
+                .setShowWhen(true)
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .build()
+            notificationManager.notify(TAG_HABIT_REMINDER, notificationId, notification)
+            mapOf(
+                "status" to "success",
+                "notificationId" to notificationId,
+                "channelId" to channelId,
+            )
+        } catch (e: SecurityException) {
+            Log.e(TAG, "显示习惯提醒被拒绝：${e.message}")
+            mapOf("status" to "permission_denied", "message" to (e.message ?: "通知权限未开启"))
+        } catch (e: Exception) {
+            Log.e(TAG, "显示习惯提醒失败：${e.message}")
+            mapOf("status" to "error", "message" to (e.message ?: "显示提醒失败"))
+        }
+    }
+
     fun cancelTestNotification(): Map<String, Any?> {
         return try {
             notificationManager.cancel(
@@ -355,6 +427,10 @@ class ReminderNotifications(
 
     companion object {
         private const val TAG = "ReminderNotifications"
+        private const val TAG_HABIT_REMINDER = "daily_habit_habit_reminder"
+        private const val ACTION_OPEN_HABIT_REMINDER =
+            "com.funny.habit.daily_habit.action.OPEN_HABIT_REMINDER"
+        const val EXTRA_REMINDER_HABIT_ID = "daily_habit_reminder_habit_id"
         private const val PREFS_NAME = "daily_habit_notifications"
         private const val KEY_PERMISSION_REQUESTED = "post_notifications_requested"
     }

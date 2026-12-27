@@ -11,6 +11,7 @@ import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
 import '../services/backup_file_service.dart';
 import '../services/reminder_notification_service.dart';
+import '../services/reminder_scheduler_service.dart';
 import '../services/reminder_sound_service.dart';
 import '../state/habit_repository.dart';
 import '../utils/reminder_sound.dart';
@@ -32,9 +33,13 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   String? _appVersion;
   final ReminderNotificationService _notificationService =
       const ReminderNotificationService();
+  final ReminderSchedulerService _schedulerService =
+      const ReminderSchedulerService();
   final BackupFileService _backupFiles = const BackupFileService();
   ReminderNotificationPermission _notificationPermission =
       const ReminderNotificationPermission.unknown();
+  ExactAlarmPermission _exactAlarmPermission =
+      const ExactAlarmPermission.unknown();
 
   String _languageLabel(AppLanguage language) {
     switch (language) {
@@ -60,6 +65,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     LocaleController.instance.addListener(_onLanguageChanged);
     _loadAppVersion();
     _loadNotificationPermission();
+    _loadExactAlarmPermission();
   }
 
   @override
@@ -78,6 +84,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     // 从系统通知设置返回后刷新权限状态。
     if (state == AppLifecycleState.resumed) {
       _loadNotificationPermission();
+      _loadExactAlarmPermission();
     }
   }
 
@@ -129,6 +136,36 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       );
     }
     await _loadNotificationPermission();
+  }
+
+  Future<void> _loadExactAlarmPermission() async {
+    final permission = await _schedulerService.getExactAlarmStatus();
+    if (!mounted) return;
+    setState(() => _exactAlarmPermission = permission);
+  }
+
+  Future<void> _openExactAlarmSettings() async {
+    final ok = await _schedulerService.openExactAlarmSettings();
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('无法打开精确闹钟设置')),
+      );
+    }
+    await _loadExactAlarmPermission();
+  }
+
+  String _exactAlarmStatusText(ExactAlarmPermission permission) {
+    switch (permission.status) {
+      case ExactAlarmStatus.allowed:
+        return '已允许精确闹钟，提醒可准时触发';
+      case ExactAlarmStatus.denied:
+        return '未开启精确闹钟权限，提醒可能延迟，点击前往系统设置开启';
+      case ExactAlarmStatus.unsupported:
+        return '当前系统不需要精确闹钟权限';
+      case ExactAlarmStatus.unknown:
+        return permission.error ?? '无法获取精确闹钟权限状态';
+    }
   }
 
   String _notificationStatusText(ReminderNotificationPermission permission) {
@@ -509,6 +546,43 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                         color: statusColor,
                       ),
                       onTap: _openNotificationSettings,
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 56),
+                Builder(
+                  builder: (context) {
+                    final allowed = _exactAlarmPermission.isAllowed;
+                    final denied = _exactAlarmPermission.status ==
+                        ExactAlarmStatus.denied;
+                    final unknown = _exactAlarmPermission.status ==
+                        ExactAlarmStatus.unknown;
+                    final statusColor = allowed
+                        ? Colors.green
+                        : denied
+                            ? Colors.red
+                            : unknown
+                                ? Colors.red
+                                : scheme.onSurfaceVariant;
+                    return ListTile(
+                      key: const ValueKey('open-exact-alarm-settings'),
+                      leading: Icon(
+                        allowed ? Icons.alarm_on : Icons.alarm_off_outlined,
+                        color: statusColor,
+                      ),
+                      title: Text(
+                        '精确闹钟权限设置',
+                        style: TextStyle(color: statusColor),
+                      ),
+                      subtitle: Text(
+                        _exactAlarmStatusText(_exactAlarmPermission),
+                      ),
+                      trailing: allowed
+                          ? const Icon(Icons.check, color: Colors.green)
+                          : denied
+                              ? const Icon(Icons.chevron_right)
+                              : null,
+                      onTap: _openExactAlarmSettings,
                     );
                   },
                 ),

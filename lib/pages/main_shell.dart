@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../services/reminder_scheduler_service.dart';
 import 'calendar_page.dart';
 import 'home_page.dart';
 import 'settings_page.dart';
@@ -15,6 +16,25 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    ReminderSchedulerService.pendingHabitId.addListener(_onReminderTap);
+  }
+
+  @override
+  void dispose() {
+    ReminderSchedulerService.pendingHabitId.removeListener(_onReminderTap);
+    super.dispose();
+  }
+
+  void _onReminderTap() {
+    // 通知点击后切到“今日”页，由 HomePage 定位到对应习惯。
+    if (ReminderSchedulerService.pendingHabitId.value != null && _index != 0) {
+      setState(() => _index = 0);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

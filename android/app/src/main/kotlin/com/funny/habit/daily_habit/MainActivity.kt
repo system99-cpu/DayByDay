@@ -21,10 +21,18 @@ class MainActivity : FlutterActivity() {
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var previewRingtone: Ringtone? = null
     private lateinit var notifications: ReminderNotifications
+    private var schedulerChannel: MethodChannel? = null
+    private var pendingReminderHabitId: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         notifications = ReminderNotifications(applicationContext, this)
+        // 冷启动来自提醒通知时，先记录待打开的 habitId，等 Flutter 拉取。
+        val launchIntent = intent
+        ReminderScheduler.pendingTapHabitId(launchIntent)?.let {
+            pendingReminderHabitId = it
+            launchIntent?.removeExtra(ReminderNotifications.EXTRA_REMINDER_HABIT_ID)
+        }
         configureSchedulerChannel(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
@@ -82,7 +90,9 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun configureSchedulerChannel(flutterEngine: FlutterEngine) {
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, schedulerChannelName)
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, schedulerChannelName)
+        schedulerChannel = channel
+        channel
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getNotificationPermissionStatus" -> {
@@ -130,9 +140,49 @@ class MainActivity : FlutterActivity() {
                         result.success(notifications.cancelTestNotification())
                     }
 
+                    "syncReminderConfigs" -> {
+                        val configs = call.argument<String>("configs") ?: "[]"
+                        result.success(
+                            try {
+                                ReminderScheduler.syncConfigs(applicationContext, configs).toMap()
+                            } catch (e: Exception) {
+                                mapOf(
+                                    "status" to "error",
+                                    "message" to (e.message ?: "同步提醒配置失败"),
+                                )
+                            },
+                        )
+                    }
+
+                    "getExactAlarmStatus" -> {
+                        result.success(ReminderScheduler.exactAlarmStatus(applicationContext))
+                    }
+
+                    "openExactAlarmSettings" -> {
+                        result.success(
+                            ReminderScheduler.openExactAlarmSettings(applicationContext, this@MainActivity),
+                        )
+                    }
+
+                    "getPendingReminderTap" -> {
+                        val id = pendingReminderHabitId
+                        pendingReminderHabitId = null
+                        result.success(if (id == null) null else mapOf("habitId" to id))
+                    }
+
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val habitId = ReminderScheduler.pendingTapHabitId(intent) ?: return
+        intent.removeExtra(ReminderNotifications.EXTRA_REMINDER_HABIT_ID)
+        pendingReminderHabitId = habitId
+        // Flutter 已运行时立即通知；尚未就绪时由 getPendingReminderTap 取走。
+        schedulerChannel?.invokeMethod("onReminderTap", mapOf("habitId" to habitId))
     }
 
     override fun onRequestPermissionsResult(
