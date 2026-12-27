@@ -94,6 +94,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _handlePendingTap(Habit habit) async {
+    // ignore: avoid_print
+    print('HANDLE_TAP ${habit.name} checkingIn=$_checkingIn isChecked=${context.read<HabitRepository>().isChecked(habit, _selectedDay)}');
     if (_checkingIn) return;
     if (_openSwipeHabitId != null) {
       setState(() => _openSwipeHabitId = null);
