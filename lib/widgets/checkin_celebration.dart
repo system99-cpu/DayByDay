@@ -127,7 +127,7 @@ class _CheckinCelebrationState extends State<_CheckinCelebration> {
                         for (var i = 0; i < count; i++)
                           Icon(
                             Icons.local_florist,
-                            key: const ValueKey('checkin-flower'),
+                            key: ValueKey('checkin-flower-${i + 1}'),
                             color: Colors.red,
                             size: flowerSize,
                           ),

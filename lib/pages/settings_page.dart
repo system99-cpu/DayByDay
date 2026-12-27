@@ -238,36 +238,41 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               ),
               const SizedBox(height: 20),
             ],
-            _groupTitle('语言', scheme),
-            _card(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final option in const [
-                        (AppLanguage.system, '跟随系统'),
-                        (AppLanguage.zh, '中文'),
-                        (AppLanguage.en, 'English'),
-                      ])
-                        ChoiceChip(
-                          key: ValueKey('language-${option.$1.name}'),
-                          label: Text(option.$2),
-                          selected:
-                              LocaleController.instance.language == option.$1,
-                          onSelected: (_) => _setLanguage(option.$1),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
             _groupTitle('习惯', scheme),
             _card(
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 12, 4),
+                  child: Row(
+                    children: [
+                      const Text('语言'),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          children: [
+                            for (final option in const [
+                              (AppLanguage.system, '跟随系统'),
+                              (AppLanguage.zh, '中文'),
+                              (AppLanguage.en, 'English'),
+                            ])
+                              ChoiceChip(
+                                key: ValueKey('language-${option.$1.name}'),
+                                label: Text(option.$2),
+                                selected: LocaleController.instance.language ==
+                                    option.$1,
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                onSelected: (_) => _setLanguage(option.$1),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, indent: 56),
                 ListTile(
                   leading: const Icon(Icons.folder_outlined),
                   title: const Text('习惯分类'),
