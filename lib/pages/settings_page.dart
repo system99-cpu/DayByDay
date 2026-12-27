@@ -67,6 +67,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   }
 
   void _onLanguageChanged() {
+    // ignore: avoid_print
+    print('SETTINGS_LANG_CHANGED active=$activeLanguageCode mounted=$mounted');
     if (mounted) setState(() {});
   }
 
@@ -79,6 +81,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   }
 
   void _setLanguage(AppLanguage language) {
+    // ignore: avoid_print
+    print('SETTINGS_SET_LANGUAGE ${language.name}');
     LocaleController.instance.setLanguage(language);
     if (mounted) setState(() {});
   }
