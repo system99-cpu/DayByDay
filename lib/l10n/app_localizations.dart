@@ -148,12 +148,13 @@ final List<(RegExp, String Function(RegExpMatch))> _patternRules = [
     (m) => 'Backup format ${m[1]} · Database schema ${m[2]}',
   ),
   (
-    RegExp(r'^复制全部数据的 JSON 文本（格式 (.+)）$'),
-    (m) => 'Copy all data as JSON text (format ${m[1]})',
+    RegExp(r'^保存或复制全部数据的 JSON 文本（格式 (.+)）$'),
+    (m) => 'Save or copy all data as JSON text (format ${m[1]})',
   ),
   (
-    RegExp(r'^粘贴 JSON 文本覆盖当前数据（支持 (.+)）$'),
-    (m) => 'Paste JSON text to replace current data (supports ${m[1]})',
+    RegExp(r'^选择备份文件或粘贴文本覆盖当前数据（支持 (.+)）$'),
+    (m) =>
+        'Choose a backup file or paste text to replace current data (supports ${m[1]})',
   ),
   (
     RegExp(r'^支持 (.+) 备份；导入前会先校验，校验通过后覆盖当前全部数据。$'),
@@ -294,6 +295,10 @@ final List<(RegExp, String Function(RegExpMatch))> _patternRules = [
   (
     RegExp(r'^版本：v(.+)$'),
     (m) => 'Version: v${m[1]}',
+  ),
+  (
+    RegExp(r'^备份文件已保存：(.+)$'),
+    (m) => 'Backup file saved: ${m[1]}',
   ),
   (
     RegExp(r'^习惯数：(\d+)$'),
@@ -558,12 +563,23 @@ const Map<String, String> _en = {
   '发送测试通知': 'Send Test Notification',
   '按声音类型验证通知显示与点击':
       'Verify notification display and tap by sound type',
-  '复制下面的文本保存好，在新设备“导入备份”即可恢复。':
-      'Copy the text below and keep it safe. Use "Import Backup" on a new device to restore.',
+  '可保存为文本文件，或复制下面的文本；在新设备“导入备份”即可恢复。':
+      'Save it as a text file, or copy the text below. Use "Import Backup" on a new device to restore.',
   '已复制备份文本': 'Backup text copied',
   '复制': 'Copy',
-  '粘贴之前导出的备份文本，导入后将覆盖当前全部数据。':
-      'Paste the backup text exported earlier. Importing replaces all current data.',
+  '保存到文件': 'Save to File',
+  '保存备份文件失败，请重试': 'Failed to save the backup file. Please try again.',
+  '选择备份文件': 'Choose Backup File',
+  '无法读取备份文件，请确认文件是导出的备份文本':
+      'Cannot read the backup file. Make sure it is an exported backup text.',
+  '选择之前导出的备份文件，或粘贴备份文本；导入后将覆盖当前全部数据。':
+      'Choose a backup file exported earlier, or paste the backup text. Importing replaces all current data.',
+  '开发者': 'Developer',
+  '风 · 本项目由风开发': 'Feng · This project is developed by Feng',
+  '反馈邮箱': 'Feedback Email',
+  '微信号': 'WeChat ID',
+  '最新版程序及其他程序': 'Latest version and other apps',
+  '无法打开链接，请重试': 'Cannot open the link. Please try again.',
   '导入': 'Import',
   '确认清空数据？': 'Clear all data?',
   '确认导入备份？': 'Import backup?',

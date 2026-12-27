@@ -2,12 +2,14 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../db/app_database.dart';
 import '../db/backup_codec.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
+import '../services/backup_file_service.dart';
 import '../services/reminder_notification_service.dart';
 import '../services/reminder_sound_service.dart';
 import '../state/habit_repository.dart';
@@ -30,6 +32,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   String? _appVersion;
   final ReminderNotificationService _notificationService =
       const ReminderNotificationService();
+  final BackupFileService _backupFiles = const BackupFileService();
   ReminderNotificationPermission _notificationPermission =
       const ReminderNotificationPermission.unknown();
 
@@ -81,6 +84,23 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   void _setLanguage(AppLanguage language) {
     LocaleController.instance.setLanguage(language);
     if (mounted) setState(() {});
+  }
+
+  static const String _githubUrl = 'https://github.com/system99-cpu';
+
+  Future<void> _openGithub() async {
+    try {
+      final ok = await launchUrl(
+        Uri.parse(_githubUrl),
+        mode: LaunchMode.externalApplication,
+      );
+      if (ok || !mounted) return;
+    } catch (_) {
+      if (!mounted) return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('无法打开链接，请重试')),
+    );
   }
 
   Future<void> _loadAppVersion() async {
@@ -339,7 +359,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 ListTile(
                   leading: const Icon(Icons.upload_file_outlined),
                   title: const Text('导出备份'),
-                  subtitle: Text('复制全部数据的 JSON 文本（格式 $_backupVersion）'),
+                  subtitle: Text('保存或复制全部数据的 JSON 文本（格式 $_backupVersion）'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _showExport(context, repo),
                 ),
@@ -348,7 +368,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                   leading: const Icon(Icons.download_outlined),
                   title: const Text('导入备份'),
                   subtitle: Text(
-                    '粘贴 JSON 文本覆盖当前数据（支持 $_supportedBackupVersions）',
+                    '选择备份文件或粘贴文本覆盖当前数据（支持 $_supportedBackupVersions）',
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _showImport(context, repo),
@@ -419,6 +439,45 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     '备份格式 $_backupVersion · 数据库 schema $_schemaVersion',
                   ),
                   isThreeLine: true,
+                ),
+                const Divider(height: 1, indent: 56),
+                const ListTile(
+                  key: ValueKey('about-developer'),
+                  leading: Icon(Icons.person_outline),
+                  title: Text('开发者'),
+                  subtitle: Text('风 · 本项目由风开发'),
+                ),
+                const Divider(height: 1, indent: 56),
+                const ListTile(
+                  key: ValueKey('about-feedback-email'),
+                  leading: Icon(Icons.mail_outline),
+                  title: Text('反馈邮箱'),
+                  subtitle: SelectableText('systg@163.com'),
+                ),
+                const Divider(height: 1, indent: 56),
+                const ListTile(
+                  key: ValueKey('about-wechat'),
+                  leading: Icon(Icons.chat_bubble_outline),
+                  title: Text('微信号'),
+                  subtitle: SelectableText('Relightway'),
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  key: const ValueKey('about-github'),
+                  leading: const Icon(Icons.public),
+                  title: const Text('GitHub'),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('最新版程序及其他程序'),
+                      Text(
+                        _githubUrl,
+                        style: const TextStyle(color: Colors.blue),
+                      ),
+                    ],
+                  ),
+                  trailing: const Icon(Icons.open_in_new, size: 18),
+                  onTap: _openGithub,
                 ),
               ],
             ),
@@ -630,7 +689,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 ),
               ),
               const SizedBox(height: 8),
-              const Text('复制下面的文本保存好，在新设备“导入备份”即可恢复。'),
+              const Text('可保存为文本文件，或复制下面的文本；在新设备“导入备份”即可恢复。'),
               const SizedBox(height: 12),
               Flexible(
                 child: Container(
@@ -672,14 +731,45 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
             icon: const Icon(Icons.copy),
             label: const Text('复制'),
           ),
+          FilledButton.icon(
+            key: const ValueKey('save-backup-file'),
+            style: FilledButton.styleFrom(minimumSize: const Size(96, 40)),
+            onPressed: () async {
+              try {
+                final fileName = _backupFileName();
+                final saved =
+                    await _backupFiles.saveBackupFile(data, fileName: fileName);
+                if (!context.mounted) return;
+                if (saved == null) return;
+                Navigator.pop(dialogContext);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('备份文件已保存：$saved')),
+                );
+              } catch (_) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('保存备份文件失败，请重试')),
+                );
+              }
+            },
+            icon: const Icon(Icons.save_alt),
+            label: const Text('保存到文件'),
+          ),
         ],
       ),
     );
   }
 
+  String _backupFileName() {
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return 'zhiqianli-backup-${now.year}${two(now.month)}${two(now.day)}'
+        '-${two(now.hour)}${two(now.minute)}.json';
+  }
+
   Future<void> _showImport(BuildContext context, HabitRepository repo) async {
     final controller = TextEditingController();
-    final shouldImport = await showDialog<bool>(
+    final text = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('导入备份'),
@@ -697,7 +787,31 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 ),
               ),
               const SizedBox(height: 8),
-              const Text('粘贴之前导出的备份文本，导入后将覆盖当前全部数据。'),
+              const Text('选择之前导出的备份文件，或粘贴备份文本；导入后将覆盖当前全部数据。'),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const ValueKey('pick-backup-file'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 44),
+                ),
+                onPressed: () async {
+                  try {
+                    final picked = await _backupFiles.pickBackupFile();
+                    if (!dialogContext.mounted) return;
+                    if (picked == null) return;
+                    Navigator.pop(dialogContext, picked.text.trim());
+                  } catch (_) {
+                    if (!dialogContext.mounted) return;
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      const SnackBar(
+                        content: Text('无法读取备份文件，请确认文件是导出的备份文本'),
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.folder_open_outlined),
+                label: const Text('选择备份文件'),
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: controller,
@@ -715,20 +829,18 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('取消'),
           ),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(80, 40)),
-            onPressed: () => Navigator.pop(dialogContext, true),
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
             child: const Text('导入'),
           ),
         ],
       ),
     );
-    if (shouldImport != true) return;
-    final text = controller.text.trim();
-    if (text.isEmpty) return;
+    if (text == null || text.isEmpty) return;
     try {
       // 预检与恢复使用同一输入变量，不二次读取、不改写。
       final preview = repo.previewBackup(text);

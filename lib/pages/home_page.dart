@@ -644,6 +644,12 @@ class _HomePageState extends State<HomePage> {
       });
     }
 
+    // 待完成页签与已删除列表不显示“隐藏已完成”开关：
+    // 已完成习惯由「已完成」页签单独查看。
+    final showCompletedToggle = !_showDeleted && _selectedNav != 'pending';
+    final allDone = scheduled.isNotEmpty &&
+        scheduled.every((h) => repo.isChecked(h, _selectedDay));
+
     return Scaffold(
       body: Stack(
         children: [
@@ -669,44 +675,46 @@ class _HomePageState extends State<HomePage> {
             ),
             // 单行横向导航栏。
             _navBar(repo, scheme, scheduledAll),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const ValueKey('show-completed-toggle'),
-                    tooltip: _showCompleted ? '隐藏已完成' : '显示已完成',
-                    onPressed: _toggleCompletedVisibility,
-                    icon: Icon(
-                      _showCompleted
-                          ? Icons.visibility
-                          : Icons.visibility_off_outlined,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    _showCompleted ? '显示已完成' : '隐藏已完成',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (!scheduledAll
-                      .every((h) => repo.isChecked(h, _selectedDay))) ...[
-                    // placeholder for alignment
+            if (showCompletedToggle || (!_showDeleted && allDone))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    if (showCompletedToggle) ...[
+                      IconButton(
+                        key: const ValueKey('show-completed-toggle'),
+                        tooltip: _showCompleted ? '隐藏已完成' : '显示已完成',
+                        onPressed: _toggleCompletedVisibility,
+                        icon: Icon(
+                          _showCompleted
+                              ? Icons.visibility
+                              : Icons.visibility_off_outlined,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _showCompleted ? '显示已完成' : '隐藏已完成',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    const Spacer(),
+                    if (!_showDeleted && allDone)
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _openSwipeHabitId = null;
+                          _showDeleted = false;
+                          _selectedNav = 'completed';
+                          _showCompleted = true;
+                          _filter = null;
+                        }),
+                        child: const Text('查看已完成'),
+                      ),
                   ],
-                  if (scheduled.isNotEmpty &&
-                      scheduled
-                          .every((h) => repo.isChecked(h, _selectedDay))) ...[
-                    TextButton(
-                      onPressed: () => setState(() => _showCompleted = true),
-                      child: const Text('查看已完成'),
-                    ),
-                  ],
-                ],
+                ),
               ),
-            ),
             Expanded(
               child: NotificationListener<ScrollNotification>(
                 onNotification: (_) {
