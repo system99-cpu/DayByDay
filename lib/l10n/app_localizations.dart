@@ -629,7 +629,6 @@ const Map<String, String> _en = {
   '语言': 'Language',
   '跟随系统': 'Follow system',
   '使用系统语言设置': 'Use the system language setting',
-  '中文': 'Chinese',
   'English': 'English',
   // 打卡小红花庆祝
   '太棒了！今日目标全部完成！': "Awesome! You completed today's goal!",
