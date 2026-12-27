@@ -94,15 +94,21 @@ void main() {
 
       await tester.tap(find.text('喝水'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('确认打卡'));
+      await tester.pumpAndSettle();
       expect(find.byIcon(Icons.local_florist), findsOneWidget);
       expect(find.text('加油，坚持就是胜利'), findsOneWidget);
 
       await tester.tap(find.text('喝水'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('确认打卡'));
+      await tester.pumpAndSettle();
       expect(find.byIcon(Icons.local_florist), findsNWidgets(2));
       expect(find.textContaining('全部完成'), findsNothing);
 
       await tester.tap(find.text('喝水'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认打卡'));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.local_florist), findsNWidgets(3));
       expect(find.textContaining('全部完成'), findsOneWidget);

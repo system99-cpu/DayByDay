@@ -72,8 +72,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     }
   }
 
-  Future<void> _setLanguage(AppLanguage language) async {
-    await LocaleController.instance.setLanguage(language);
+  void _setLanguage(AppLanguage language) {
+    LocaleController.instance.setLanguage(language);
     if (mounted) setState(() {});
   }
 
