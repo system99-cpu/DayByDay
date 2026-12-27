@@ -1,11 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
 import '../pages/history_page.dart';
 import '../state/habit_repository.dart';
 import '../utils/date_utils.dart';
 import 'confirm_dialogs.dart';
-
 /// P5 打卡成功与日志弹层。
 /// 返回 null 表示跳过/下滑/返回（不修改备注）；返回 String 表示保存该文本（可为空串）。
 Future<String?> showPostNoteSheet(
@@ -119,7 +120,7 @@ class _PostNoteSheetState extends State<_PostNoteSheet> {
               maxLength: 500,
               autofocus: false,
               decoration: const InputDecoration(
-                hintText: '写点此刻的感受……（可选）',
+                hintText: tr('写点此刻的感受……（可选）'),
               ),
             ),
             const SizedBox(height: 4),
@@ -417,7 +418,7 @@ class _EditNoteDialogState extends State<_EditNoteDialog> {
           controller: _controller,
           maxLines: 5,
           maxLength: 500,
-          decoration: const InputDecoration(hintText: '写点此刻的感受……'),
+          decoration: const InputDecoration(hintText: tr('写点此刻的感受……')),
         ),
       ),
       actions: [

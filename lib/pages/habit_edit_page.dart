@@ -1,10 +1,12 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
 import '../services/reminder_sound_service.dart';
 import '../state/habit_repository.dart';
@@ -13,7 +15,6 @@ import '../utils/reminder_sound.dart';
 import '../widgets/confirm_dialogs.dart';
 import 'categories_page.dart';
 import 'history_page.dart';
-
 /// 鼓励语开启且内容为空时的默认文案。
 const String kDefaultEncouragement = '每天一小步，也是在前进。';
 
@@ -164,7 +165,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
         actions: [
           if (_isEditing)
             IconButton(
-              tooltip: '删除',
+              tooltip: tr('删除'),
               onPressed: _confirmDelete,
               icon: Icon(Icons.delete_outline, color: scheme.error),
             ),
@@ -206,8 +207,8 @@ class _HabitEditPageState extends State<HabitEditPage> {
             controller: _nameController,
             maxLength: 20,
             decoration: const InputDecoration(
-              labelText: '习惯名称',
-              hintText: '例如：早起、喝水、阅读',
+              labelText: tr('习惯名称'),
+              hintText: tr('例如：早起、喝水、阅读'),
               counterText: '',
             ),
             onChanged: (_) => setState(() {}),
@@ -385,8 +386,8 @@ class _HabitEditPageState extends State<HabitEditPage> {
               maxLines: 6,
               maxLength: 500,
               decoration: const InputDecoration(
-                labelText: '详情内容',
-                hintText: '打卡前会先展示这段内容，确认后再完成打卡',
+                labelText: tr('详情内容'),
+                hintText: tr('打卡前会先展示这段内容，确认后再完成打卡'),
               ),
             ),
           ],
@@ -424,7 +425,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
               maxLines: 1,
               maxLength: 60,
               decoration: const InputDecoration(
-                labelText: '鼓励语（必填）',
+                labelText: tr('鼓励语（必填）'),
                 hintText: kDefaultEncouragement,
               ),
             ),
@@ -438,8 +439,8 @@ class _HabitEditPageState extends State<HabitEditPage> {
             maxLines: 2,
             maxLength: 100,
             decoration: const InputDecoration(
-              labelText: '备注（可选）',
-              hintText: '提醒自己为什么要坚持',
+              labelText: tr('备注（可选）'),
+              hintText: tr('提醒自己为什么要坚持'),
             ),
           ),
           if (_isEditing) ...[
@@ -635,12 +636,12 @@ class _HabitEditPageState extends State<HabitEditPage> {
             const Text('天'),
             const Spacer(),
             IconButton(
-              tooltip: '减少一天',
+              tooltip: tr('减少一天'),
               onPressed: () => _stepInterval(-1),
               icon: const Icon(Icons.remove_circle_outline),
             ),
             IconButton(
-              tooltip: '增加一天',
+              tooltip: tr('增加一天'),
               onPressed: () => _stepInterval(1),
               icon: const Icon(Icons.add_circle_outline),
             ),
@@ -665,7 +666,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
               if (_endDate != null)
                 IconButton(
                   key: const ValueKey('clear-end-date'),
-                  tooltip: '清除结束日期',
+                  tooltip: tr('清除结束日期'),
                   onPressed: () => setState(() => _endDate = null),
                   icon: const Icon(Icons.close),
                 ),
@@ -708,7 +709,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
       initialDate: initial,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100, 12, 31),
-      helpText: '选择开始日期',
+      helpText: tr('选择开始日期'),
     );
     if (picked == null || !mounted) return;
     setState(() => _startDate = dateKey(picked));
@@ -727,7 +728,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
       initialDate: initial,
       firstDate: start,
       lastDate: DateTime(2100, 12, 31),
-      helpText: '选择结束日期',
+      helpText: tr('选择结束日期'),
     );
     if (picked == null || !mounted) return;
     setState(() => _endDate = dateKey(picked));
@@ -740,7 +741,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
       initialDate: initial,
       firstDate: dateOnly(DateTime.now()),
       lastDate: DateTime(2100, 12, 31),
-      helpText: '选择生效日期',
+      helpText: tr('选择生效日期'),
     );
     if (picked == null || !mounted) return;
     setState(() => _targetEffectiveDate = dateOnly(picked));
@@ -829,7 +830,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
             ),
           ),
           IconButton(
-            tooltip: '删除',
+            tooltip: tr('删除'),
             onPressed: () => setState(() => _reminders.removeAt(index)),
             icon: const Icon(Icons.close),
           ),

@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../db/app_database.dart';
 import '../db/backup_codec.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
 import '../services/reminder_notification_service.dart';
 import '../services/reminder_sound_service.dart';
@@ -15,7 +17,6 @@ import '../widgets/swipe_action_tile.dart';
 import 'categories_page.dart';
 import 'habit_edit_page.dart';
 import 'history_page.dart';
-
 /// 设置页：习惯（分类/音效）、数据备份、已归档习惯管理、关于。
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -31,7 +32,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       const ReminderNotificationService();
   ReminderNotificationPermission _notificationPermission =
       const ReminderNotificationPermission.unknown();
-  bool _notificationBusy = false;
 
   String get _backupVersion => 'v${BackupCodec.currentVersion}';
   String get _schemaVersion => 'v${AppDatabase.version}';
@@ -61,6 +61,11 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     }
   }
 
+  Future<void> _setLanguage(AppLanguage language) async {
+    await LocaleController.instance.setLanguage(language);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _loadAppVersion() async {
     try {
       final info = await PackageInfo.fromPlatform();
@@ -76,17 +81,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
         await _notificationService.getNotificationPermissionStatus();
     if (!mounted) return;
     setState(() => _notificationPermission = permission);
-  }
-
-  Future<void> _requestNotificationPermission() async {
-    if (_notificationBusy) return;
-    setState(() => _notificationBusy = true);
-    final permission = await _notificationService.requestNotificationPermission();
-    if (!mounted) return;
-    setState(() {
-      _notificationPermission = permission;
-      _notificationBusy = false;
-    });
   }
 
   Future<void> _openNotificationSettings() async {
@@ -105,13 +99,10 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       case ReminderNotificationPermissionStatus.granted:
         return '已允许显示提醒通知';
       case ReminderNotificationPermissionStatus.denied:
-        if (!permission.permissionGranted && permission.canRequestPermission) {
-          return '尚未允许，请点击右侧按钮授权';
-        }
         if (!permission.permissionGranted) {
-          return '通知权限已拒绝，请在系统设置中开启';
+          return '尚未允许显示提醒通知，点击前往系统设置开启';
         }
-        return '系统通知已关闭，请在系统设置中开启';
+        return '系统通知已关闭，点击前往系统设置开启';
       case ReminderNotificationPermissionStatus.unknown:
         return permission.error ?? '无法获取通知权限状态';
     }
@@ -182,8 +173,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
   Future<void> _sendTestNotification({String? soundUri, String? soundName}) async {
     final result = await _notificationService.showTestNotification(
-      title: '测试习惯',
-      body: '到时间打卡了',
+      title: tr('测试习惯'),
+      body: tr('到时间打卡了'),
       soundUri: soundUri,
       soundName: soundName,
     );
@@ -247,6 +238,33 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               ),
               const SizedBox(height: 20),
             ],
+            _groupTitle('语言', scheme),
+            _card(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final option in const [
+                        (AppLanguage.system, '跟随系统'),
+                        (AppLanguage.zh, '中文'),
+                        (AppLanguage.en, 'English'),
+                      ])
+                        ChoiceChip(
+                          key: ValueKey('language-${option.$1.name}'),
+                          label: Text(option.$2),
+                          selected:
+                              LocaleController.instance.language == option.$1,
+                          onSelected: (_) => _setLanguage(option.$1),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
             _groupTitle('习惯', scheme),
             _card(
               children: [
@@ -378,41 +396,32 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
             _groupTitle('提醒通知', scheme),
             _card(
               children: [
-                ListTile(
-                  key: const ValueKey('notification-permission'),
-                  leading: Icon(
-                    _notificationPermission.isGranted
-                        ? Icons.notifications_active_outlined
-                        : Icons.notifications_off_outlined,
-                  ),
-                  title: const Text('通知权限'),
-                  subtitle: Text(
-                    '${_notificationStatusText(_notificationPermission)}\n'
-                    '是否允许显示提醒通知：${_notificationPermission.isGranted ? '是' : '否'}',
-                  ),
-                  isThreeLine: true,
-                  trailing: (!_notificationPermission.isGranted &&
-                          _notificationPermission.canRequestPermission)
-                      ? TextButton(
-                          key: const ValueKey('request-notification-permission'),
-                          onPressed:
-                              _notificationBusy ? null : _requestNotificationPermission,
-                          child: const Text('允许通知'),
-                        )
-                      : null,
-                  onTap: (!_notificationPermission.isGranted &&
-                          _notificationPermission.canRequestPermission)
-                      ? _requestNotificationPermission
-                      : _openNotificationSettings,
-                ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  key: const ValueKey('open-notification-settings'),
-                  leading: const Icon(Icons.settings_outlined),
-                  title: const Text('系统通知设置'),
-                  subtitle: const Text('管理通知权限与提醒通知渠道'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _openNotificationSettings,
+                Builder(
+                  builder: (context) {
+                    final granted = _notificationPermission.isGranted;
+                    final statusColor = granted ? Colors.green : Colors.red;
+                    return ListTile(
+                      key: const ValueKey('open-notification-settings'),
+                      leading: Icon(
+                        granted
+                            ? Icons.notifications_active_outlined
+                            : Icons.notifications_off_outlined,
+                        color: statusColor,
+                      ),
+                      title: Text(
+                        '系统通知权限设置',
+                        style: TextStyle(color: statusColor),
+                      ),
+                      subtitle: Text(
+                        _notificationStatusText(_notificationPermission),
+                      ),
+                      trailing: Icon(
+                        granted ? Icons.check : Icons.close,
+                        color: statusColor,
+                      ),
+                      onTap: _openNotificationSettings,
+                    );
+                  },
                 ),
                 const Divider(height: 1, indent: 56),
                 ListTile(

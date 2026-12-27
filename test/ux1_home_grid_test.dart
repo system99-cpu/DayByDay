@@ -189,6 +189,135 @@ void main() {
       expect(find.text('删除'), findsOneWidget);
     });
 
+    testWidgets('pending hides completed-only category and counts visible habits',
+        (tester) async {
+      late HabitRepository repo;
+      await tester.runAsync(() async {
+        repo = await openTestRepository();
+        final health = await repo.addCategory('健康');
+        final study = await repo.addCategory('学习');
+        await repo.addHabit(
+          name: '喝水',
+          icon: Icons.water_drop,
+          color: Colors.blue,
+          weekdays: [1, 2, 3, 4, 5, 6, 7],
+          categoryId: health.id,
+        );
+        final run = await repo.addHabit(
+          name: '跑步',
+          icon: Icons.directions_run,
+          color: Colors.orange,
+          weekdays: [1, 2, 3, 4, 5, 6, 7],
+          categoryId: health.id,
+        );
+        await repo.addHabit(
+          name: '阅读',
+          icon: Icons.menu_book,
+          color: Colors.green,
+          weekdays: [1, 2, 3, 4, 5, 6, 7],
+          categoryId: study.id,
+        );
+        await repo.toggleCheckIn(run, DateTime.now());
+        await repo.flush();
+      });
+      await tester.pumpWidget(
+        ChangeNotifierProvider<HabitRepository>.value(
+          value: repo,
+          child: MaterialApp(home: HomePage(soundPlayer: _FakeSound())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 健康下跑步已完成被隐藏，标题只算可见的喝水。
+      expect(find.text('健康 · 1'), findsOneWidget);
+      expect(find.text('学习 · 1'), findsOneWidget);
+      expect(find.text('跑步'), findsNothing);
+
+      // 喝水也完成后，健康分类整体不显示标题。
+      await tester.tap(find.text('喝水'));
+      await tester.pump();
+      await tester.runAsync(() => repo.flush());
+      await tester.pumpAndSettle();
+      expect(find.textContaining('健康 ·'), findsNothing);
+      expect(find.text('学习 · 1'), findsOneWidget);
+
+      // 切到全部仍隐藏已完成：健康下两个都已完成，不显示标题。
+      await tester.tap(find.text('全部'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('健康 ·'), findsNothing);
+      expect(find.text('学习 · 1'), findsOneWidget);
+      // 打开显示已完成后，两个分类都显示且数量为全部。
+      await tester.tap(find.byKey(const ValueKey('show-completed-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('健康 · 2'), findsOneWidget);
+      expect(find.text('学习 · 1'), findsOneWidget);
+      expect(find.text('跑步'), findsOneWidget);
+    });
+
+    testWidgets('all and completed tabs hide empty categories and count visible',
+        (tester) async {
+      late HabitRepository repo;
+      await tester.runAsync(() async {
+        repo = await openTestRepository();
+        final health = await repo.addCategory('健康');
+        final study = await repo.addCategory('学习');
+        final water = await repo.addHabit(
+          name: '喝水',
+          icon: Icons.water_drop,
+          color: Colors.blue,
+          weekdays: [1, 2, 3, 4, 5, 6, 7],
+          categoryId: health.id,
+        );
+        await repo.addHabit(
+          name: '跑步',
+          icon: Icons.directions_run,
+          color: Colors.orange,
+          weekdays: [1, 2, 3, 4, 5, 6, 7],
+          categoryId: health.id,
+        );
+        await repo.addHabit(
+          name: '阅读',
+          icon: Icons.menu_book,
+          color: Colors.green,
+          weekdays: [1, 2, 3, 4, 5, 6, 7],
+          categoryId: study.id,
+        );
+        await repo.toggleCheckIn(water, DateTime.now());
+        await repo.flush();
+      });
+      await tester.pumpWidget(
+        ChangeNotifierProvider<HabitRepository>.value(
+          value: repo,
+          child: MaterialApp(home: HomePage(soundPlayer: _FakeSound())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 全部页签默认仍隐藏已完成：健康只算跑步；学习没有已完成也照常显示。
+      await tester.tap(find.text('全部'));
+      await tester.pumpAndSettle();
+      expect(find.text('健康 · 1'), findsOneWidget);
+      expect(find.text('学习 · 1'), findsOneWidget);
+      expect(find.text('喝水'), findsNothing);
+
+      // 已完成页签：学习下没有已完成习惯，不显示标题；健康只算 1 个。
+      await tester.tap(find.text('已完成'));
+      await tester.pumpAndSettle();
+      expect(find.text('健康 · 1'), findsOneWidget);
+      expect(find.textContaining('学习 ·'), findsNothing);
+      expect(find.text('喝水'), findsOneWidget);
+      expect(find.text('阅读'), findsNothing);
+
+      // 分类页签：待完成下健康只算可见的跑步，喝水的已完成被隐藏。
+      await tester.tap(find.text('待完成'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('健康'));
+      await tester.pumpAndSettle();
+      expect(find.text('健康 · 1'), findsOneWidget);
+      expect(find.text('跑步'), findsOneWidget);
+      expect(find.text('喝水'), findsNothing);
+    });
+
     testWidgets('collapse category hides habits', (tester) async {
       late HabitRepository repo;
       await tester.runAsync(() async {

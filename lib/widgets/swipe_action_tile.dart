@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import '../l10n/l10n_text.dart';
 class SwipeAction {
   const SwipeAction({
     required this.label,

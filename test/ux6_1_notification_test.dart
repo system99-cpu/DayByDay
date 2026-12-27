@@ -373,10 +373,16 @@ void main() {
             };
           case 'openNotificationSettings':
             openSettingsCalls++;
+            granted = true;
             return {'status': 'success', 'opened': true};
           case 'showTestNotification':
             showCalls++;
-            return {'status': 'permission_denied', 'message': '通知权限未开启，无法显示通知'};
+            return granted
+                ? {'status': 'success', 'channelId': 'habit_reminder_default'}
+                : {
+                    'status': 'permission_denied',
+                    'message': '通知权限未开启，无法显示通知',
+                  };
           default:
             return null;
         }
@@ -390,34 +396,25 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('notification-permission')),
+        find.byKey(const ValueKey('open-notification-settings')),
         200,
       );
       await tester.pumpAndSettle();
 
       expect(find.text('提醒通知'), findsOneWidget);
-      expect(find.text('通知权限'), findsOneWidget);
-      expect(find.textContaining('尚未允许，请点击右侧按钮授权'), findsOneWidget);
-      expect(find.textContaining('是否允许显示提醒通知：否'), findsOneWidget);
-      expect(find.text('允许通知'), findsOneWidget);
-
-      await tester.tap(
-        find.byKey(const ValueKey('request-notification-permission')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.textContaining('已允许显示提醒通知'), findsOneWidget);
-      expect(find.textContaining('是否允许显示提醒通知：是'), findsOneWidget);
+      expect(find.text('系统通知权限设置'), findsOneWidget);
+      expect(find.text('尚未允许显示提醒通知，点击前往系统设置开启'), findsOneWidget);
+      expect(find.byIcon(Icons.close), findsOneWidget);
       expect(find.text('允许通知'), findsNothing);
 
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('open-notification-settings')),
-        200,
-      );
       await tester.tap(
         find.byKey(const ValueKey('open-notification-settings')),
       );
       await tester.pumpAndSettle();
       expect(openSettingsCalls, 1);
+      expect(find.text('已允许显示提醒通知'), findsOneWidget);
+      expect(find.byIcon(Icons.check), findsOneWidget);
+      expect(find.byIcon(Icons.close), findsNothing);
 
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('send-test-notification')),
@@ -431,7 +428,7 @@ void main() {
       await tester.tap(find.text('系统默认声音'));
       await tester.pumpAndSettle();
       expect(showCalls, 1);
-      expect(find.text('通知权限未开启，无法显示通知'), findsOneWidget);
+      expect(find.text('测试通知已发送'), findsOneWidget);
       await tester.runAsync(() => repo.flush());
     });
   });
@@ -485,31 +482,29 @@ void main() {
       expect(dialog(), findsOneWidget);
     });
 
-    testWidgets('勾选不再提示后不再弹窗', (tester) async {
-      SharedPreferences.setMockInitialValues({});
+    testWidgets('旧版本保存的“不再提示”标记不再屏蔽启动弹窗', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'notification_startup_prompt_suppressed': true,
+      });
       mockNative(
         (call) async => permissionMap(granted: false, canRequest: true),
       );
 
       await pumpPrompt(tester);
       expect(dialog(), findsOneWidget);
-      await tester.tap(
-        find.byKey(const ValueKey('notification-prompt-suppress')),
-      );
-      await tester.pump();
+
+      // 点“稍后”后下次启动仍弹窗，不能再被本地标记永久屏蔽。
       await tester.tap(find.byKey(const ValueKey('notification-prompt-later')));
       await tester.pumpAndSettle();
       expect(dialog(), findsNothing);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool(kNotificationPromptSuppressedKey), isTrue);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
       await pumpPrompt(tester);
-      expect(dialog(), findsNothing);
+      expect(dialog(), findsOneWidget);
     });
 
-    testWidgets('勾选不再提示后点弹窗外不关闭，按返回键关闭并记录选择', (tester) async {
+    testWidgets('点弹窗外不关闭，按返回键关闭后下次启动仍弹窗', (tester) async {
       SharedPreferences.setMockInitialValues({});
       mockNative(
         (call) async => permissionMap(granted: false, canRequest: true),
@@ -517,27 +512,21 @@ void main() {
 
       await pumpPrompt(tester);
       expect(dialog(), findsOneWidget);
-      await tester.tap(
-        find.byKey(const ValueKey('notification-prompt-suppress')),
-      );
-      await tester.pump();
 
-      // 点弹窗外的遮罩不再关闭弹窗。
+      // 点弹窗外的遮罩不关闭弹窗。
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
       expect(dialog(), findsOneWidget);
 
-      // 系统返回键关闭弹窗，等同“稍后”，并保存“不再提示”。
+      // 系统返回键关闭弹窗，等同“稍后”，下次启动仍弹窗。
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(dialog(), findsNothing);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool(kNotificationPromptSuppressedKey), isTrue);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
       await pumpPrompt(tester);
-      expect(dialog(), findsNothing);
+      expect(dialog(), findsOneWidget);
     });
 
     testWidgets('去开启调用系统权限申请，授权后不再弹窗', (tester) async {

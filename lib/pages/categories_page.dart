@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:provider/provider.dart';
 
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n_text.dart';
 import '../models/category.dart';
 import '../state/habit_repository.dart';
-
 /// P8 分类管理页：列表、新建、重命名、拖动排序、删除。
 class CategoriesPage extends StatefulWidget {
   const CategoriesPage({super.key});
@@ -100,7 +101,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
-                                  tooltip: '编辑分类',
+                                  tooltip: tr('编辑分类'),
                                   icon: const Icon(Icons.edit_outlined),
                                   onPressed: () => _showCategoryDialog(
                                     context,
@@ -109,7 +110,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
                                   ),
                                 ),
                                 IconButton(
-                                  tooltip: '删除分类',
+                                  tooltip: tr('删除分类'),
                                   icon: Icon(
                                     Icons.delete_outline,
                                     color: scheme.error,
@@ -227,7 +228,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
     } on FormatException catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorText = e.message;
+        _errorText = tr(e.message);
         _saving = false;
       });
     } catch (_) {
@@ -251,7 +252,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
           autofocus: true,
           maxLength: 20,
           decoration: InputDecoration(
-            hintText: '分类名称',
+            hintText: tr('分类名称'),
             errorText: _errorText,
           ),
           onSubmitted: (_) => _submit(),

@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
 import '../state/habit_repository.dart';
 import '../utils/date_utils.dart';
-
 /// 统计页：连续天数、近 14 天完成趋势与各习惯表现。
 class StatsPage extends StatelessWidget {
   const StatsPage({super.key});

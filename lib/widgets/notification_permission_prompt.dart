@@ -1,14 +1,20 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/l10n_text.dart';
 import '../services/reminder_notification_service.dart';
-
-/// 用户选择“不再提示”后写入的本地标记。
+/// 用户选择“不再提示”后写入的本地标记（旧版本使用的布尔键，仅作兼容读取，不再屏蔽弹窗）。
 const String kNotificationPromptSuppressedKey =
     'notification_startup_prompt_suppressed';
 
-/// 启动时检查通知权限：未授权或状态异常时弹窗提示，
-/// 每次启动都会提示，直到用户勾选“不再提示”。
+/// 用户选择“不再提示”时记录当时的应用版本；版本变化（升级/更新/重装）后重新提示。
+const String kNotificationPromptSuppressedVersionKey =
+    'notification_startup_prompt_suppressed_version';
+
+/// 启动时检查通知权限：未授权时弹窗提示。
+/// - 未勾选“不再提示”：每次启动都提示。
+/// - 勾选“不再提示”：当前版本内不再提示；升级/更新/重新安装后重新提示。
 class NotificationPermissionPrompt extends StatefulWidget {
   const NotificationPermissionPrompt({
     super.key,
@@ -64,13 +70,29 @@ class _NotificationPermissionPromptState
     }
   }
 
+  Future<String> _currentVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      return '${info.version}+${info.buildNumber}';
+    } catch (_) {
+      return 'unknown';
+    }
+  }
+
   Future<void> _checkPermission() async {
     if (_checking) return;
     _checking = true;
     try {
       while (mounted) {
         final prefs = await SharedPreferences.getInstance();
-        if (prefs.getBool(kNotificationPromptSuppressedKey) == true) break;
+        final currentVersion = await _currentVersion();
+        // 仅当用户在当前版本勾选过“不再提示”时跳过；旧布尔标记一律忽略。
+        final suppressedVersion =
+            prefs.getString(kNotificationPromptSuppressedVersionKey);
+        if (suppressedVersion != null &&
+            suppressedVersion == currentVersion) {
+          break;
+        }
         final permission = await widget.service
             .getNotificationPermissionStatus();
         if (!mounted) break;
@@ -93,7 +115,12 @@ class _NotificationPermissionPromptState
         _dialogOpen = false;
         if (!mounted || result == null) break;
         if (result.dontAskAgain) {
-          await prefs.setBool(kNotificationPromptSuppressedKey, true);
+          await prefs.setString(
+            kNotificationPromptSuppressedVersionKey,
+            currentVersion,
+          );
+          // 清理旧版本遗留的永久屏蔽标记。
+          await prefs.remove(kNotificationPromptSuppressedKey);
         }
         if (result.action != 'open' || result.dontAskAgain) break;
         if (permission.canRequestPermission) {
@@ -140,13 +167,13 @@ class _NotificationPromptDialogState extends State<_NotificationPromptDialog> {
       final detail = (p.error == null || p.error!.isEmpty) ? '' : '：${p.error}';
       return '无法确认通知权限状态$detail。请在系统设置中检查“至千里”的通知权限。';
     }
-    return '提醒功能需要通知权限。当前未开启通知权限，到点提醒将无法显示。请在系统设置中允许“至千里”发送通知。';
+    return '提醒功能需要通知权限。如果没有获得这个授权，就无法实现提醒功能。当前未开启通知权限，到点提醒将无法显示。请允许“至千里”发送通知。';
   }
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      // 返回键等同“稍后”，保留“不再提示”的勾选状态，避免关闭后丢失选择。
+      // 返回键等同“稍后”，保留“不再提示”的勾选状态。
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;

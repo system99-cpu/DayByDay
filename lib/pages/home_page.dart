@@ -1,19 +1,21 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:provider/provider.dart';
 
 import '../db/habit_dao.dart' show CheckInResult;
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
 import '../services/sound_service.dart';
 import '../state/habit_repository.dart';
 import '../utils/date_utils.dart';
+import '../widgets/checkin_celebration.dart';
 import '../widgets/checkin_sheets.dart';
 import '../widgets/confirm_dialogs.dart';
 import '../widgets/swipe_action_tile.dart';
 import 'habit_edit_page.dart';
 import 'precheck_page.dart';
-
 class HomePage extends StatefulWidget {
   const HomePage({super.key, this.soundPlayer});
 
@@ -119,6 +121,12 @@ class _HomePageState extends State<HomePage> {
       if (repo.soundEnabled) {
         unawaited(_soundPlayer.playSuccess());
       }
+      final count = repo.checkInCount(habit, _selectedDay);
+      final target = repo.targetFor(habit, _selectedDay);
+      final encouragement =
+          habit.encouragementEnabled && habit.encouragementText.trim().isNotEmpty
+              ? habit.encouragementText
+              : null;
       if (habit.postNoteEnabled) {
         if (!mounted) return;
         final note = await showPostNoteSheet(
@@ -139,10 +147,24 @@ class _HomePageState extends State<HomePage> {
             _snack('保存失败，请重试');
           }
         }
-        // 成功反馈由首页进度、完成对勾与分类位置体现，不再叠加成功 Snackbar。
+        // 日志弹层已展示过鼓励语，这里只弹小红花，避免重复显示。
+        if (mounted) {
+          showCheckinCelebration(
+            context,
+            count: count,
+            target: target,
+            encouragement: null,
+          );
+        }
       } else {
-        // 成功反馈由首页进度、完成对勾与分类位置体现，不再叠加成功 Snackbar。
-        // 鼓励语已在完成后的习惯卡片中展示。
+        if (mounted) {
+          showCheckinCelebration(
+            context,
+            count: count,
+            target: target,
+            encouragement: encouragement,
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _checkingIn = false);
@@ -350,7 +372,7 @@ class _HomePageState extends State<HomePage> {
       initialDate: _selectedDay,
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 365)),
-      helpText: '选择日期',
+      helpText: tr('选择日期'),
     );
     if (picked != null) {
       setState(() {
@@ -527,6 +549,15 @@ class _HomePageState extends State<HomePage> {
       grouped.putIfAbsent(_habitGroupKey(h), () => []).add(h);
     }
 
+    // 当前页签实际可见的习惯：已完成页只看已完成；否则按是否显示已完成过滤。
+    List<Habit> visibleHabits(List<Habit> habits) => habits.where((h) {
+          if (_selectedNav == 'completed') {
+            return repo.isChecked(h, _selectedDay);
+          }
+          if (_showCompleted) return true;
+          return !repo.isChecked(h, _selectedDay);
+        }).toList();
+
     // 待完成页按时间段/提醒时间从早到晚排序习惯和分组。
     final sortByTime = _selectedNav == 'pending' && !_showDeleted;
     final sections = <_HomeSection>[];
@@ -534,33 +565,42 @@ class _HomePageState extends State<HomePage> {
       if (_filter != null && _filter != category.id) continue;
       final list = grouped[category.id];
       if (list == null || list.isEmpty) continue;
+      final visible = visibleHabits(list);
+      if (visible.isEmpty) continue;
       sections.add(_HomeSection(
         id: category.id,
         collapseKey: category.id,
         title: category.name,
-        habits: list,
+        habits: visible,
       ));
     }
     if (_filter == null || _filter == 'timeperiod') {
       for (final period in kHabitTimePeriods) {
         final list = grouped['time:$period'];
         if (list == null || list.isEmpty) continue;
+        final visible = visibleHabits(list);
+        if (visible.isEmpty) continue;
         sections.add(_HomeSection(
           id: 'time:$period',
           collapseKey: '__time_${period}__',
           title: habitTimePeriodLabel(period),
-          habits: list,
+          habits: visible,
         ));
       }
     }
-    if ((_filter == null || _filter == 'uncategorized') &&
-        (grouped[null]?.isNotEmpty ?? false)) {
-      sections.add(_HomeSection(
-        id: 'uncategorized',
-        collapseKey: '__uncategorized__',
-        title: '未分类',
-        habits: grouped[null]!,
-      ));
+    if (_filter == null || _filter == 'uncategorized') {
+      final list = grouped[null];
+      if (list != null && list.isNotEmpty) {
+        final visible = visibleHabits(list);
+        if (visible.isNotEmpty) {
+          sections.add(_HomeSection(
+            id: 'uncategorized',
+            collapseKey: '__uncategorized__',
+            title: '未分类',
+            habits: visible,
+          ));
+        }
+      }
     }
     if (sortByTime) {
       final originalOrder = <String, int>{
@@ -893,7 +933,7 @@ class _CategorySection extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.add, size: 20),
                 onPressed: onAdd,
-                tooltip: '新增习惯',
+                tooltip: tr('新增习惯'),
               ),
             ],
           ),

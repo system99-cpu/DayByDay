@@ -1,34 +1,69 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:provider/provider.dart';
 
 import 'db/app_database.dart';
+import 'l10n/app_localizations.dart';
+import 'l10n/l10n_text.dart';
 import 'pages/main_shell.dart';
 import 'state/habit_repository.dart';
 import 'storage/legacy_prefs.dart';
 import 'widgets/notification_permission_prompt.dart';
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final db = await AppDatabase.openDefault();
   final repo = HabitRepository(db, legacy: LegacyPrefs());
   await repo.load();
+  await LocaleController.instance.load();
   runApp(DailyHabitApp(repository: repo));
 }
 
-class DailyHabitApp extends StatelessWidget {
+class DailyHabitApp extends StatefulWidget {
   const DailyHabitApp({super.key, required this.repository});
 
   final HabitRepository repository;
 
   @override
+  State<DailyHabitApp> createState() => _DailyHabitAppState();
+}
+
+class _DailyHabitAppState extends State<DailyHabitApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    LocaleController.instance.load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    LocaleController.instance.refreshSystemLocale();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = LocaleController.instance;
     return ChangeNotifierProvider.value(
-      value: repository,
-      child: MaterialApp(
-        title: '至千里',
-        debugShowCheckedModeBanner: false,
-        theme: _buildTheme(),
-        home: _Root(),
+      value: widget.repository,
+      child: AnimatedBuilder(
+        animation: controller,
+        builder: (context, _) {
+          return MaterialApp(
+            key: ValueKey('app-${controller.language.name}-${controller.languageCode}'),
+            title: tr('至千里'),
+            debugShowCheckedModeBanner: false,
+            theme: _buildTheme(),
+            locale: controller.materialLocale,
+            supportedLocales: const [Locale('zh'), Locale('en')],
+            home: const _Root(),
+          );
+        },
       ),
     );
   }

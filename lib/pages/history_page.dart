@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
 import '../state/habit_repository.dart';
 import '../utils/date_utils.dart';
 import '../widgets/checkin_sheets.dart';
-
 /// P7 历史记录页：所有未软删除习惯（含已归档）的有效打卡，或单习惯历史。
 class HistoryPage extends StatelessWidget {
   const HistoryPage({super.key, this.habitId});

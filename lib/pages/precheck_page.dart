@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
 import '../utils/date_utils.dart';
-
 /// P4 打卡前详情页：只读展示详情，不显示鼓励语。
 /// 点击“完成打卡”返回 true；取消或返回返回 false。
 class PrecheckPage extends StatelessWidget {

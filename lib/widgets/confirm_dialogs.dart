@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
-
 /// 删除习惯两步确认；任一步取消返回 false。
 Future<bool> confirmDeleteHabit(BuildContext context, Habit habit) async {
   final first = await showDialog<bool>(

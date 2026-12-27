@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n_text.dart';
 import '../state/habit_repository.dart';
 import '../utils/date_utils.dart';
-
 /// 月历视图：展示每天完成情况、连续记录与月度完成率。
 class CalendarPage extends StatefulWidget {
   const CalendarPage({super.key, this.initialDay});
