@@ -37,6 +37,9 @@ class _HomePageState extends State<HomePage> {
   String? _filter;
   String? _openSwipeHabitId;
   bool _checkingIn = false;
+  int? _celebrationCount;
+  int? _celebrationTarget;
+  String? _celebrationEncouragement;
   bool _showCompleted = false;
   bool _showDeleted = false;
   String _selectedNav = 'pending';
@@ -64,6 +67,28 @@ class _HomePageState extends State<HomePage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  void _showCelebration({
+    required int count,
+    required int target,
+    String? encouragement,
+  }) {
+    if (!mounted) return;
+    setState(() {
+      _celebrationCount = count;
+      _celebrationTarget = target;
+      _celebrationEncouragement = encouragement;
+    });
+  }
+
+  void _clearCelebration() {
+    if (!mounted) return;
+    setState(() {
+      _celebrationCount = null;
+      _celebrationTarget = null;
+      _celebrationEncouragement = null;
+    });
   }
 
   Future<void> _handlePendingTap(Habit habit) async {
@@ -149,8 +174,7 @@ class _HomePageState extends State<HomePage> {
         }
         // 日志弹层已展示过鼓励语，这里只弹小红花，避免重复显示。
         if (mounted) {
-          showCheckinCelebration(
-            context,
+          _showCelebration(
             count: count,
             target: target,
             encouragement: null,
@@ -158,8 +182,7 @@ class _HomePageState extends State<HomePage> {
         }
       } else {
         if (mounted) {
-          showCheckinCelebration(
-            context,
+          _showCelebration(
             count: count,
             target: target,
             encouragement: encouragement,
@@ -622,8 +645,10 @@ class _HomePageState extends State<HomePage> {
     }
 
     return Scaffold(
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
+      body: Stack(
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.translucent,
         onTap: () {
           if (_openSwipeHabitId != null) {
             setState(() => _openSwipeHabitId = null);
@@ -773,6 +798,16 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
       ),
+        if (_celebrationCount != null)
+          Positioned.fill(
+            child: CheckinCelebration(
+              count: _celebrationCount!,
+              target: _celebrationTarget!,
+              encouragement: _celebrationEncouragement,
+              onDone: _clearCelebration,
+            ),
+          ),
+      ],
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _editHabitNew(),
         icon: const Icon(Icons.add),

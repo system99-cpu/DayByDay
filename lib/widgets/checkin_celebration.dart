@@ -12,8 +12,6 @@ void showCheckinCelebration(
   String? encouragement,
 }) {
   final overlay = Overlay.maybeOf(context);
-  // ignore: avoid_print
-  print('CELEBRATION overlay=${overlay != null} count=$count');
   if (overlay == null) return;
   _CheckinCelebrationHost.show(
     overlay,
@@ -52,8 +50,8 @@ class _CheckinCelebrationHost {
   }
 }
 
-class _CheckinCelebration extends StatefulWidget {
-  const _CheckinCelebration({
+class CheckinCelebration extends StatefulWidget {
+  const CheckinCelebration({
     required this.count,
     required this.target,
     required this.encouragement,
@@ -66,7 +64,7 @@ class _CheckinCelebration extends StatefulWidget {
   final VoidCallback onDone;
 
   @override
-  State<_CheckinCelebration> createState() => _CheckinCelebrationState();
+  State<CheckinCelebration> createState() => _CheckinCelebrationState();
 }
 
 class _CheckinCelebrationState extends State<_CheckinCelebration> {
@@ -86,8 +84,6 @@ class _CheckinCelebrationState extends State<_CheckinCelebration> {
 
   @override
   Widget build(BuildContext context) {
-    // ignore: avoid_print
-    print('CELEBRATION_BUILD count=${widget.count}');
     final count = widget.count < 1 ? 1 : widget.count;
     final allCompleted = widget.count >= widget.target;
     final flowerSize = count > 12 ? 20.0 : 28.0;
