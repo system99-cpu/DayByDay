@@ -102,7 +102,7 @@ void main() {
       await tester.tap(find.text('确认打卡'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byIcon(Icons.local_florist), findsOneWidget);
+      expect(find.byKey(const ValueKey('checkin-celebration')), findsOneWidget);
       expect(find.text('加油，坚持就是胜利'), findsOneWidget);
 
       await tester.tap(find.text('喝水'));
