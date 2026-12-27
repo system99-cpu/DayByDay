@@ -75,8 +75,6 @@ class _HomePageState extends State<HomePage> {
     String? encouragement,
   }) {
     if (!mounted) return;
-    // ignore: avoid_print
-    print('SHOW_CELEBRATION count=$count');
     setState(() {
       _celebrationCount = count;
       _celebrationTarget = target;

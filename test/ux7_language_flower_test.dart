@@ -97,34 +97,34 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      Future<void> doCheckin() async {
+        await tester.tap(find.text('喝水'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('确认打卡'));
+        await tester.pump();
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 100));
+        });
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
       // 第 1 次
-      await tester.tap(find.text('喝水'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('确认打卡'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byKey(const ValueKey('checkin-celebration'), skipOffstage: false), findsOneWidget);
+      await doCheckin();
+      expect(find.byIcon(Icons.local_florist, skipOffstage: false), findsOneWidget);
       expect(find.text('加油，坚持就是胜利'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
 
       // 第 2 次
-      await tester.tap(find.text('喝水'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('确认打卡'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await doCheckin();
       expect(find.byIcon(Icons.local_florist, skipOffstage: false), findsNWidgets(2));
       expect(find.textContaining('全部完成'), findsNothing);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
 
       // 第 3 次
-      await tester.tap(find.text('喝水'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('确认打卡'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await doCheckin();
       expect(find.byIcon(Icons.local_florist, skipOffstage: false), findsNWidgets(3));
       expect(find.textContaining('全部完成'), findsOneWidget);
       expect(find.text('加油，坚持就是胜利'), findsOneWidget);

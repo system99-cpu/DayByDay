@@ -85,8 +85,6 @@ class _CheckinCelebrationState extends State<CheckinCelebration> {
 
   @override
   Widget build(BuildContext context) {
-    // ignore: avoid_print
-    print('BUILD_CELEBRATION count=${widget.count}');
     final count = widget.count < 1 ? 1 : widget.count;
     final allCompleted = widget.count >= widget.target;
     final flowerSize = count > 12 ? 20.0 : 28.0;
