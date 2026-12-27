@@ -52,6 +52,7 @@ class _CheckinCelebrationHost {
 
 class CheckinCelebration extends StatefulWidget {
   const CheckinCelebration({
+    super.key,
     required this.count,
     required this.target,
     required this.encouragement,
