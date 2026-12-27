@@ -161,7 +161,7 @@ void main() {
       expect(c['scheduleType'], 'weekdays');
       expect(c['weekdays'], [1, 2, 3, 4, 5, 6, 7]);
       expect(c['times'], [
-        {'time': '06:30', 'repeatCount': 3},
+        {'time': '06:30', 'repeatCount': 3, 'soundRepeatCount': 1},
       ]);
       expect(c['soundUri'], 'content://settings/system/notification_sound');
       expect(c['suppressToday'], isTrue);
@@ -371,7 +371,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 30));
       cfg = habitConfig(habit.id)!;
       expect(cfg['times'], [
-        {'time': '21:00', 'repeatCount': 3},
+        {'time': '21:00', 'repeatCount': 3, 'soundRepeatCount': 1},
       ]);
 
       // 归档：不再出现在快照中。

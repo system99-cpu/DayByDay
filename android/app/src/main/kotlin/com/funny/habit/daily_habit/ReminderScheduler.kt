@@ -244,8 +244,10 @@ object ReminderScheduler {
             ReminderScheduleLogic.isSameLocalDay(fireAtMs, now, zone)
         if (!suppressed) {
             val notifier = ReminderNotifications(context)
+            val soundRepeatCount =
+                config.times.firstOrNull { it.time.trim() == time.trim() }?.soundRepeatCount ?: 1
             // 主动播放声音/振动，避免系统降级通知为静音时无感知。
-            notifier.playReminderAlert(config.soundUri)
+            notifier.playReminderAlert(config.soundUri, soundRepeatCount)
             notifier.showHabitReminder(
                 habitId = habitId,
                 habitName = config.habitName,

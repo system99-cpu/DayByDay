@@ -59,12 +59,17 @@ const Map<String, int> kHabitTimePeriodDefaultMinutes = {
   'evening': 18 * 60,
 };
 
-/// 单条提醒设置：时间（HH:mm）与重复次数（1–3）。
+/// 单条提醒设置：时间（HH:mm）、重复次数（1–3，间隔 5 分钟）与声音重复次数（1–3）。
 class ReminderSpec {
-  const ReminderSpec({required this.time, required this.repeatCount});
+  const ReminderSpec({
+    required this.time,
+    required this.repeatCount,
+    this.soundRepeatCount = 1,
+  });
 
   final String time;
   final int repeatCount;
+  final int soundRepeatCount;
 }
 
 /// 习惯模型。
@@ -320,13 +325,18 @@ class Habit {
   /// 忽略非法项；重复次数限定 1–3；同一时间出现多次时取最大重复次数，
   /// 并按时间升序返回。无有效项时回退到旧 `reminder` 字段（重复 1 次）。
   List<ReminderSpec> get reminderSpecs {
-    final merged = <String, int>{};
-    void add(String raw, int repeat) {
+    final mergedRepeat = <String, int>{};
+    final mergedSound = <String, int>{};
+    void add(String raw, int repeat, int soundRepeat) {
       final time = raw.trim();
       if (_reminderMinutes(time) == null) return;
       final count = repeat.clamp(1, 3);
-      final current = merged[time];
-      if (current == null || count > current) merged[time] = count;
+      final sound = soundRepeat.clamp(1, 3);
+      final current = mergedRepeat[time];
+      if (current == null || count > current) {
+        mergedRepeat[time] = count;
+        mergedSound[time] = sound;
+      }
     }
 
     try {
@@ -343,20 +353,31 @@ class Habit {
             } else if (rc is num && rc >= 1) {
               repeat = rc.round();
             }
-            add(raw, repeat);
+            final sc = item['soundRepeatCount'];
+            var soundRepeat = 1;
+            if (sc is int && sc >= 1) {
+              soundRepeat = sc;
+            } else if (sc is num && sc >= 1) {
+              soundRepeat = sc.round();
+            }
+            add(raw, repeat, soundRepeat);
           } else if (item is String) {
-            add(item, 1);
+            add(item, 1, 1);
           }
         }
       }
     } catch (_) {}
-    if (merged.isEmpty && _reminderMinutes(reminder) != null) {
-      add(reminder, 1);
+    if (mergedRepeat.isEmpty && _reminderMinutes(reminder) != null) {
+      add(reminder, 1, 1);
     }
-    final times = merged.keys.toList()..sort();
+    final times = mergedRepeat.keys.toList()..sort();
     return [
       for (final time in times)
-        ReminderSpec(time: time, repeatCount: merged[time]!),
+        ReminderSpec(
+          time: time,
+          repeatCount: mergedRepeat[time]!,
+          soundRepeatCount: mergedSound[time] ?? 1,
+        ),
     ];
   }
 

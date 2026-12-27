@@ -31,6 +31,7 @@ class ReminderPlan {
             <String, Object?>{
               'time': spec.time,
               'repeatCount': spec.repeatCount.clamp(1, 3),
+              'soundRepeatCount': spec.soundRepeatCount.clamp(1, 3),
             },
         ],
         'soundUri': habit.reminderSoundUri,

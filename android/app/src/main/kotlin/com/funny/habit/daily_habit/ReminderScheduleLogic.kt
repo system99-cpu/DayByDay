@@ -4,7 +4,11 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /** 单个提醒时间点：HH:mm 与重复次数（1–3）。 */
-data class ReminderTimeSpec(val time: String, val repeatCount: Int)
+data class ReminderTimeSpec(
+    val time: String,
+    val repeatCount: Int,
+    val soundRepeatCount: Int = 1,
+)
 
 /**
  * 一个习惯参与提醒调度的配置快照，由 Flutter 层在状态变化时整体推送。
@@ -82,16 +86,21 @@ object ReminderScheduleLogic {
 
     /** 解析提醒序列：非法时间忽略；同一时间点重复条目按最大重复次数合并。 */
     fun seriesOf(config: HabitReminderConfig): List<ReminderSeries> {
-        val merged = LinkedHashMap<String, Int>()
+        val mergedRepeat = LinkedHashMap<String, Int>()
+        val mergedSound = LinkedHashMap<String, Int>()
         for (spec in config.times) {
             val time = spec.time.trim()
             if (parseTimeMinutes(time) == null) continue
             val count = clampRepeatCount(spec.repeatCount)
-            val current = merged[time]
-            if (current == null || count > current) merged[time] = count
+            val sound = clampRepeatCount(spec.soundRepeatCount)
+            val current = mergedRepeat[time]
+            if (current == null || count > current) {
+                mergedRepeat[time] = count
+                mergedSound[time] = sound
+            }
         }
         val result = ArrayList<ReminderSeries>()
-        for ((time, count) in merged) {
+        for ((time, count) in mergedRepeat) {
             val base = parseTimeMinutes(time) ?: continue
             for (offsetIndex in 0 until count) {
                 // 跨日的重复实例（T+5/T+10 落到次日）不安排。

@@ -20,10 +20,15 @@ import 'history_page.dart';
 const String kDefaultEncouragement = '每天一小步，也是在前进。';
 
 class _ReminderEntry {
-  _ReminderEntry({required this.time, required this.repeatCount});
+  _ReminderEntry({
+    required this.time,
+    required this.repeatCount,
+    this.soundRepeatCount = 1,
+  });
 
   String time;
   int repeatCount;
+  int soundRepeatCount;
 }
 
 class HabitEditPage extends StatefulWidget {
@@ -134,13 +139,22 @@ class _HabitEditPageState extends State<HabitEditPage> {
           final time = timeValue.trim();
           if (time.isEmpty || !_isValidReminderTime(time)) continue;
           final repeatCount = _parseRepeatCount(item['repeatCount']);
-          list.add(_ReminderEntry(time: time, repeatCount: repeatCount));
+          final soundRepeatCount = _parseRepeatCount(item['soundRepeatCount']);
+          list.add(
+            _ReminderEntry(
+              time: time,
+              repeatCount: repeatCount,
+              soundRepeatCount: soundRepeatCount,
+            ),
+          );
         }
       }
     } catch (_) {}
     if (list.isNotEmpty) return list;
     if (habit.reminder.isNotEmpty) {
-      return <_ReminderEntry>[_ReminderEntry(time: habit.reminder, repeatCount: 1)];
+      return <_ReminderEntry>[
+        _ReminderEntry(time: habit.reminder, repeatCount: 1, soundRepeatCount: 1),
+      ];
     }
     return <_ReminderEntry>[];
   }
@@ -362,7 +376,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            '系统默认、静音与指定声音可明确区分；试听不会创建提醒。',
+            '系统默认、静音与指定声音可明确区分；试听不会创建提醒。\n通知形式：若选择静音，将不会播放声音，部分手机也不会弹出明显横幅；如需明显提醒，请选择有声音的通知。',
             style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 20),
@@ -804,36 +818,61 @@ class _HabitEditPageState extends State<HabitEditPage> {
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.alarm, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextButton(
+          Row(
+            children: [
+              Icon(Icons.alarm, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextButton(
                   onPressed: () => _editReminderTime(index),
-                  child: Text(entry.time.isEmpty ? '设置时间' : entry.time),
+                  child: Text(
+                    entry.time.isEmpty ? '设置提醒开始时间' : '提醒开始时间：${entry.time}',
+                  ),
                 ),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final c in [1, 2, 3])
-                      ChoiceChip(
-                        label: Text('$c次'),
-                        selected: entry.repeatCount == c,
-                        onSelected: (_) => setState(() => entry.repeatCount = c),
-                      ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+              IconButton(
+                tooltip: tr('删除'),
+                onPressed: () => setState(() => _reminders.removeAt(index)),
+                icon: const Icon(Icons.close),
+              ),
+            ],
           ),
-          IconButton(
-            tooltip: tr('删除'),
-            onPressed: () => setState(() => _reminders.removeAt(index)),
-            icon: const Icon(Icons.close),
+          const SizedBox(height: 4),
+          Text(
+            '提醒次数（间隔5分钟）',
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final c in [1, 2, 3])
+                ChoiceChip(
+                  label: Text('$c次'),
+                  selected: entry.repeatCount == c,
+                  onSelected: (_) => setState(() => entry.repeatCount = c),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '声音重复次数',
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final c in [1, 2, 3])
+                ChoiceChip(
+                  label: Text('$c次'),
+                  selected: entry.soundRepeatCount == c,
+                  onSelected: (_) => setState(() => entry.soundRepeatCount = c),
+                ),
+            ],
           ),
         ],
       ),
@@ -983,7 +1022,13 @@ class _HabitEditPageState extends State<HabitEditPage> {
     final reminderTimesJson = jsonEncode(
       _reminders
           .where((e) => e.time.isNotEmpty)
-          .map((e) => {'time': e.time, 'repeatCount': e.repeatCount})
+          .map(
+            (e) => {
+              'time': e.time,
+              'repeatCount': e.repeatCount,
+              'soundRepeatCount': e.soundRepeatCount,
+            },
+          )
           .toList(),
     );
     final reminder = _reminders.isEmpty

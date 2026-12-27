@@ -50,6 +50,9 @@ object ReminderScheduleStore {
                                 repeatCount = ReminderScheduleLogic.clampRepeatCount(
                                     t.optInt("repeatCount", 1),
                                 ),
+                                soundRepeatCount = ReminderScheduleLogic.clampRepeatCount(
+                                    t.optInt("soundRepeatCount", 1),
+                                ),
                             ),
                         )
                     }

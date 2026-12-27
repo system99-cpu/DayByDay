@@ -338,7 +338,7 @@ class ReminderNotifications(
      * 主动播放提醒声音与振动，避免系统把通知降级为静音时用户完全无感知。
      * 由 AlarmManager 触发时调用，不依赖通知渠道的重要性设置。
      */
-    fun playReminderAlert(rawSoundUri: String?) {
+    fun playReminderAlert(rawSoundUri: String?, repeatCount: Int = 1) {
         try {
             val normalized = ReminderNotificationLogic.normalizeSoundUri(rawSoundUri)
             val state = ReminderNotificationLogic.soundStateOf(rawSoundUri)
@@ -353,12 +353,18 @@ class ReminderNotifications(
                 }
             }
             if (state != ReminderNotificationLogic.SoundState.MUTE && uri != null) {
-                try {
-                    val ringtone = RingtoneManager.getRingtone(context, uri)
-                    ringtone?.play()
-                } catch (e: Exception) {
-                    Log.w(TAG, "播放提醒声音失败：${e.message}")
-                }
+                val count = repeatCount.coerceIn(1, 3)
+                Thread {
+                    try {
+                        for (i in 0 until count) {
+                            val ringtone = RingtoneManager.getRingtone(context, uri)
+                            ringtone?.play()
+                            if (i < count - 1) Thread.sleep(1400L)
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "播放提醒声音失败：${e.message}")
+                    }
+                }.start()
             }
         } catch (e: Exception) {
             Log.w(TAG, "解析提醒声音失败：${e.message}")
