@@ -808,6 +808,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
       ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _editHabitNew(),
         icon: const Icon(Icons.add),

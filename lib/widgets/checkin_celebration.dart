@@ -32,8 +32,8 @@ class _CheckinCelebrationHost {
   }) {
     _entry?.remove();
     late final OverlayEntry entry;
-    entry = OverlayEntry(
-      builder: (_) => _CheckinCelebration(
+            entry = OverlayEntry(
+      builder: (_) => CheckinCelebration(
         count: count,
         target: target,
         encouragement: encouragement,
@@ -67,7 +67,7 @@ class CheckinCelebration extends StatefulWidget {
   State<CheckinCelebration> createState() => _CheckinCelebrationState();
 }
 
-class _CheckinCelebrationState extends State<_CheckinCelebration> {
+class _CheckinCelebrationState extends State<CheckinCelebration> {
   Timer? _timer;
 
   @override
