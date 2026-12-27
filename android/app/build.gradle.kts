@@ -4,6 +4,45 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Release 正式签名参数来源（按优先级）：
+// 1. 环境变量：ANDROID_RELEASE_KEYSTORE_PATH / ANDROID_RELEASE_KEYSTORE_PASSWORD /
+//    ANDROID_RELEASE_KEY_ALIAS / ANDROID_RELEASE_KEY_PASSWORD（CI 使用，不落盘明文配置）
+// 2. android/key.properties（仅本地使用，已在 .gitignore 排除，禁止提交）
+val keystoreProperties = java.util.Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+
+fun releaseSigningValue(propertyName: String, envName: String): String? =
+    System.getenv(envName)?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(propertyName)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFilePath = releaseSigningValue("storeFile", "ANDROID_RELEASE_KEYSTORE_PATH")
+val releaseStorePassword = releaseSigningValue("storePassword", "ANDROID_RELEASE_KEYSTORE_PASSWORD")
+val releaseKeyAlias = releaseSigningValue("keyAlias", "ANDROID_RELEASE_KEY_ALIAS")
+val releaseKeyPassword = releaseSigningValue("keyPassword", "ANDROID_RELEASE_KEY_PASSWORD")
+val hasReleaseSigning =
+    !releaseStoreFilePath.isNullOrBlank() &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
+val releaseRequested =
+    gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+
+if (releaseRequested) {
+    if (!hasReleaseSigning) {
+        throw GradleException(
+            "Release 构建缺少正式签名参数：请提供 android/key.properties，或设置环境变量 " +
+                "ANDROID_RELEASE_KEYSTORE_PATH、ANDROID_RELEASE_KEYSTORE_PASSWORD、" +
+                "ANDROID_RELEASE_KEY_ALIAS、ANDROID_RELEASE_KEY_PASSWORD。Release 禁止使用 Debug 签名。",
+        )
+    }
+    if (!rootProject.file(releaseStoreFilePath!!).isFile) {
+        throw GradleException("Release 签名密钥文件不存在：$releaseStoreFilePath")
+    }
+}
+
 android {
     namespace = "com.funny.habit.daily_habit"
     compileSdk = flutter.compileSdkVersion
@@ -29,11 +68,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // 正式 Release 仅使用独立正式密钥；缺少签名参数时上面的校验会中止构建。
+            // Debug 构建继续使用 Android 默认 Debug 签名。
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
         }
     }
 }
