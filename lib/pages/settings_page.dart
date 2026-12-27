@@ -218,6 +218,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('SETTINGS_BUILD active=$activeLanguageCode');
     final repo = context.watch<HabitRepository>();
     final scheme = Theme.of(context).colorScheme;
     final archived = repo.archivedHabits;
