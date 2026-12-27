@@ -1,4 +1,5 @@
 import 'package:daily_habit/l10n/app_localizations.dart';
+import 'package:daily_habit/models/habit.dart';
 import 'package:daily_habit/pages/home_page.dart';
 import 'package:daily_habit/pages/settings_page.dart';
 import 'package:daily_habit/services/sound_service.dart';
@@ -76,9 +77,10 @@ void main() {
 
     testWidgets('第 N 次打卡弹出 N 朵花并显示鼓励语，完成时祝贺', (tester) async {
       late HabitRepository repo;
+      late Habit habit;
       await tester.runAsync(() async {
         repo = await openTestRepository();
-        final habit = await repo.addHabit(
+        habit = await repo.addHabit(
           name: '喝水',
           icon: Icons.water_drop,
           color: Colors.blue,
@@ -97,34 +99,40 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      Future<void> doCheckin() async {
+      Future<void> doCheckin(int expectedCount) async {
         await tester.tap(find.text('喝水'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('确认打卡'));
         await tester.pumpAndSettle();
+        // 等待真实异步的数据库写入完成（CI 负载高时固定等待可能不够）。
         await tester.runAsync(() async {
-          await Future.delayed(const Duration(milliseconds: 100));
+          final today = DateTime.now();
+          for (var i = 0;
+              i < 250 && repo.checkInCount(habit, today) < expectedCount;
+              i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
         });
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
       }
 
       // 第 1 次
-      await doCheckin();
+      await doCheckin(1);
       expect(find.byIcon(Icons.local_florist, skipOffstage: false), findsOneWidget);
       expect(find.text('加油，坚持就是胜利'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
 
       // 第 2 次
-      await doCheckin();
+      await doCheckin(2);
       expect(find.byIcon(Icons.local_florist, skipOffstage: false), findsNWidgets(2));
       expect(find.textContaining('全部完成'), findsNothing);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
 
       // 第 3 次
-      await doCheckin();
+      await doCheckin(3);
       expect(find.byIcon(Icons.local_florist, skipOffstage: false), findsNWidgets(3));
       expect(find.textContaining('全部完成'), findsOneWidget);
       expect(find.text('加油，坚持就是胜利'), findsOneWidget);
