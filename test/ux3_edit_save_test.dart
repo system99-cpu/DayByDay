@@ -445,7 +445,7 @@ void main() {
         );
         await repo.flush();
       });
-      await tester.binding.setSurfaceSize(const Size(800, 3200));
+      await tester.binding.setSurfaceSize(const Size(800, 5000));
       await tester.pumpWidget(
         ChangeNotifierProvider<HabitRepository>.value(
           value: repo,
@@ -462,7 +462,7 @@ void main() {
         repo = await openTestRepository();
         await repo.flush();
       });
-      await tester.binding.setSurfaceSize(const Size(800, 3200));
+      await tester.binding.setSurfaceSize(const Size(800, 5000));
       await tester.pumpWidget(
         ChangeNotifierProvider<HabitRepository>.value(
           value: repo,
@@ -493,7 +493,7 @@ void main() {
       HabitRepository repo,
       Habit habit,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(800, 3200));
+      await tester.binding.setSurfaceSize(const Size(800, 5000));
       await tester.pumpWidget(
         ChangeNotifierProvider<HabitRepository>.value(
           value: repo,
