@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import android.util.Log
+import java.util.Calendar
 import java.util.TimeZone
 
 /**
@@ -77,6 +78,8 @@ object CalendarReminderScheduler {
         nowMs: Long,
     ): ReminderScheduler.SyncResult {
         val zone = TimeZone.getDefault()
+        // 清理旧版 AlarmManager 遗留闹钟，避免升级后与系统日历提醒重复触发。
+        ReminderScheduler.cancelAllLegacyAlarms(context)
         // 先清理本应用此前创建的所有提醒事件（含旧版本地日历），避免重复和过期事件。
         deleteManagedEvents(context)
         val calendarId = ensureCalendar(context) ?: return ReminderScheduler.SyncResult(
@@ -124,7 +127,10 @@ object CalendarReminderScheduler {
     }
 
     private fun findVisibleCalendar(context: Context, syncedOnly: Boolean): Long? {
-        val projection = arrayOf(CalendarContract.Calendars._ID)
+        val projection = arrayOf(
+            CalendarContract.Calendars._ID,
+            CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
+        )
         val selection = if (syncedOnly) {
             "${CalendarContract.Calendars.VISIBLE}=? AND ${CalendarContract.Calendars.SYNC_EVENTS}=?"
         } else {
@@ -143,7 +149,15 @@ object CalendarReminderScheduler {
                 args,
                 "${CalendarContract.Calendars._ID} ASC",
             )?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getLong(cursor.getColumnIndexOrThrow(CalendarContract.Calendars._ID)) else null
+                val idColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars._ID)
+                val accessColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
+                while (cursor.moveToNext()) {
+                    // 只选择可写入事件的日历，避免选中只读日历导致创建事件失败。
+                    if (cursor.getInt(accessColumn) >= 500) {
+                        return cursor.getLong(idColumn)
+                    }
+                }
+                null
             }
         } catch (e: Exception) {
             Log.w(TAG, "查询日历失败：${e.message}")
@@ -185,7 +199,7 @@ object CalendarReminderScheduler {
         instance: ReminderInstance,
         zone: TimeZone,
     ): Long? {
-        val rrule = buildRrule(config)
+        val rrule = buildRrule(config, zone)
         val values = ContentValues().apply {
             put(CalendarContract.Events.DTSTART, instance.fireAtMs)
             put(CalendarContract.Events.DTEND, instance.fireAtMs + 60_000L)
@@ -213,8 +227,8 @@ object CalendarReminderScheduler {
         }
     }
 
-    private fun buildRrule(config: HabitReminderConfig): String? {
-        return if (config.scheduleType == "interval") {
+    private fun buildRrule(config: HabitReminderConfig, zone: TimeZone): String? {
+        val base = if (config.scheduleType == "interval") {
             val n = config.intervalDays ?: return null
             if (n < 2 || n > 365) return null
             "FREQ=DAILY;INTERVAL=$n"
@@ -223,6 +237,41 @@ object CalendarReminderScheduler {
             if (days.isEmpty()) return null
             "FREQ=WEEKLY;BYDAY=${days.joinToString(",")};INTERVAL=1"
         }
+        val until = endDateUntil(config.endDate, zone)
+        return if (until == null) base else "$base;UNTIL=$until"
+    }
+
+    private fun endDateUntil(endDate: String?, zone: TimeZone): String? {
+        if (endDate.isNullOrBlank()) return null
+        val parts = endDate.trim().split("-")
+        if (parts.size != 3) return null
+        val year = parts[0].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull() ?: return null
+        val day = parts[2].toIntOrNull() ?: return null
+        val local = Calendar.getInstance(zone).apply {
+            clear()
+            set(year, month - 1, day, 23, 59, 59)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (local.get(Calendar.YEAR) != year ||
+            local.get(Calendar.MONTH) != month - 1 ||
+            local.get(Calendar.DAY_OF_MONTH) != day
+        ) {
+            return null
+        }
+        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = local.timeInMillis
+        }
+        return String.format(
+            java.util.Locale.US,
+            "%04d%02d%02dT%02d%02d%02dZ",
+            utc.get(Calendar.YEAR),
+            utc.get(Calendar.MONTH) + 1,
+            utc.get(Calendar.DAY_OF_MONTH),
+            utc.get(Calendar.HOUR_OF_DAY),
+            utc.get(Calendar.MINUTE),
+            utc.get(Calendar.SECOND),
+        )
     }
 
     private fun isoToByDay(iso: Int): String? = when (iso) {

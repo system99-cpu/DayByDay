@@ -8,7 +8,6 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/l10n_text.dart';
 import '../models/habit.dart';
-import '../services/reminder_scheduler_service.dart';
 import '../services/reminder_sound_service.dart';
 import '../state/habit_repository.dart';
 import '../utils/date_utils.dart';
@@ -1056,10 +1055,6 @@ class _HabitEditPageState extends State<HabitEditPage> {
         ? ''
         : (_reminders.first.time.isNotEmpty ? _reminders.first.time : '');
 
-    // 带提醒的习惯：精确闹钟权限不可用时明确提示用户。
-    if (!await _confirmExactAlarmForReminder()) return;
-    if (!mounted) return;
-
     final repo = context.read<HabitRepository>();
     final existing = widget.habit;
     var scheduleChanged = false;
@@ -1138,47 +1133,6 @@ class _HabitEditPageState extends State<HabitEditPage> {
       messenger.showSnackBar(const SnackBar(
         content: Text('周期已更新；历史打卡已保留，完成率与连续天数将按新周期重新计算。'),
       ));
-    }
-  }
-
-  /// 保存带提醒的习惯前检查精确闹钟权限；不可用时提示并可前往开启。
-  /// 平台不支持或查询失败时不阻断保存。
-  Future<bool> _confirmExactAlarmForReminder() async {
-    final hasReminder = _reminders.any((e) => e.time.isNotEmpty);
-    if (!hasReminder) return true;
-    const service = ReminderSchedulerService();
-    try {
-      final exact = await service.getExactAlarmStatus();
-      if (!mounted) return true;
-      if (exact.status != ExactAlarmStatus.denied) return true;
-      final go = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          key: const ValueKey('exact-alarm-reminder-dialog'),
-          title: const Text('精确闹钟权限未开启'),
-          content: const Text(
-            '未开启精确闹钟权限时，定时提醒可能延迟。请在系统设置中允许“至千里”设置精确闹钟。',
-          ),
-          actions: [
-            TextButton(
-              key: const ValueKey('exact-alarm-later'),
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('暂不开启'),
-            ),
-            FilledButton(
-              key: const ValueKey('exact-alarm-open'),
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('去开启'),
-            ),
-          ],
-        ),
-      );
-      if (go == true) {
-        await service.openExactAlarmSettings();
-      }
-      return mounted;
-    } catch (_) {
-      return true;
     }
   }
 
