@@ -453,6 +453,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -5000));
+      await tester.pumpAndSettle();
       expect(find.text('07:30'), findsOneWidget);
     });
 
@@ -500,6 +502,8 @@ void main() {
           child: MaterialApp(home: HabitEditPage(habit: habit)),
         ),
       );
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -5000));
       await tester.pumpAndSettle();
     }
 
