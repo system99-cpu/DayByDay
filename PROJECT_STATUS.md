@@ -1,78 +1,116 @@
 # PROJECT STATUS
 
 - 项目：至千里 / DayByDay
-- 日期：2026-12-22
-- 当前阶段：FEATURE-001 M3 已有条件验收通过；DBD-UX-FIX-001 Stage B 待审查批准
-- 所在路径：`~/Developer/Projects/DayByDay`
-- Git 基线：`main` 分支，HEAD `37d2ec0420d770334d341000a69b03c4020fd393`（工作区存在未提交修改与未跟踪文件，未清理）
-- 数据库 schema 版本：`2`（`AppDatabase.version = 2`，`PRAGMA user_version = 2`）
-- 数据表：`habits` / `check_ins` / `meta`
+- 日期：2026-12-28
+- 当前 Git 基线：`main` 分支，HEAD `7d475e3`（merge: integrate origin/main）
+- 当前版本：1.1.1+12
+- 数据库 schema 版本：4（`AppDatabase.version = 4`）
 - Android applicationId：`com.funny.habit.daily_habit`
 - Android 桌面显示名：至千里
 
-## 进度
+## 状态定义
 
-| 阶段 | 内容 | 状态 |
-|---|---|---|
-| 1 | 数据模型、SQLite、项目结构 | 已完成 |
-| 2 | 今日、习惯管理、打卡 | 已完成 |
-| 3 | 日历、统计 | 已完成（待人工走查） |
-| 4 | 备份、恢复、归档 | 已完成 |
-| 5 | UI 打磨、测试、APK、FEATURE-001 M3 真机验收 | 已完成（有条件验收，部分项未验证） |
-| 6 | 本地提醒通知 | 未开始（当前仅保存 reminder 字段） |
-| 7 | WebDAV 同步 / 多端合并 | 未开始（`mergeFromRemote` 仅预留接口） |
+本项目严格区分三种状态：
 
-## 验证状态（2026-12-22，HONOR BKQ-AN20 / Android 17 / arm64-v8a）
+- **代码完成**：功能代码已写入仓库。
+- **自动化测试通过**：`flutter analyze`、`flutter test`、Android 单元测试在 CI 中通过。
+- **真机验收通过**：在真实 Android 设备上完成人工验收。
 
-- `flutter analyze`：通过，No issues found!
-- `flutter test`：通过，142/142
-- `flutter build apk --debug`：成功
-- APK：`build/app/outputs/flutter-apk/app-debug.apk`，179,519,637 bytes，构建时间 2026-12-22 13:11:35
-- 安装方式：`adb install -r`，保留数据
-- M3 真机验收：有条件通过；未验证项作为已知缺口保留
+三者不等价。本文档分别标注。
 
-## M3 已验证通过
+## 最近完成的功能（代码完成 + 自动化测试通过）
 
-- Home 空状态、创建习惯、48 图标选择器
-- 打卡、进度、Snackbar
-- 历史记录
-- 左滑编辑/归档/删除
-- P6 完成详情、鼓励语、日志、撤销、重打预填
-- 预检流程
-- 待完成/已完成分区与计数
-- 归档与恢复
-- 两步软删除
-- 备份导出与导入预检
-- F02 分类创建/重命名/删除（排序/筛选未测）
-- 设置页音效开关条目存在
+- UX-1：首页布局及分类导航
+- UX-2：多次打卡、目标历史及撤销
+- UX-3：习惯编辑及设置
+- UX-4：系统声音选择和试听
+- UX-5：交互体验改进
+- UX-6：定时提醒（系统日历事件方案）
+- UX-7：中英文切换及小红花庆祝
+- 备份导出到指定目录及数据恢复
+- 正式签名及云端构建体系
+- ARCH-REFIT-001：系统原生能力复用与授权体验整改（Stage A/B 完成）
 
-## M3 未验证缺口
+## 提醒功能（UX-6）详细状态
 
-1. F01 旧图标 codepoint 兼容（无旧数据）
-2. F02 分类排序与筛选
-3. F03/F07 指定/未来/历史日期显示与打卡限制
-4. F09 音效播放、关闭不播放、重启持久化
-5. 备份实际恢复与恢复后数据核对
+### 实现路线
 
-## 下一阶段待办
+提醒后端从 AlarmManager 切换为 Android 系统日历事件：
 
-1. 用户审查并批准 DBD-UX-FIX-001 Stage B
-2. B1：打卡音效，默认开启，保留关闭开关
-3. B2：首页单行横向 Tab 改造
-4. B3：Android 本地习惯提醒功能（含权限、重启恢复、提示音选择与试听）
-5. 可选：用临时活跃习惯补测 M3 未验证项（日期、分类排序/筛选、备份恢复）
-6. 上架前：签名、隐私政策、App 备案等合规事项
+1. Flutter `ReminderSyncCoordinator` 在启动、恢复前台和仓储变化时生成习惯提醒配置快照。
+2. `ReminderSchedulerService.syncConfigs` 通过 `daily_habit/reminder_scheduler` 通道把 JSON 快照传给原生。
+3. `ReminderScheduler.syncConfigs` 委托 `CalendarReminderScheduler.syncConfigs`。
+4. 原生端解析配置，清理本应用此前创建的提醒事件，选择或创建系统日历，为每个提醒序列创建带 `RRULE` 的日历事件，并添加 0 分钟提醒。
+5. 系统日历应用负责在事件时间弹出通知，不依赖本应用进程常驻。
+6. 重启、时间/时区变化、应用升级由 `ReminderSystemReceiver` 调用 `rescheduleFromStore` 重建事件。
 
-## 已知风险 / 备注
+### 已完成（代码 + 自动化测试）
 
-- ADB 黑盒交互对 Flutter 语义支持有限，部分控件不可直接识别
-- 音效需人工听测；ADB 无法客观确认播放
-- 备份恢复需使用独立临时数据验证，避免破坏用户数据
-- 日期行为需在有活跃习惯时验证
-- 临时习惯 `TestHabit 也 VY` 已软删除，以 tombstone 形式保留在数据库与备份，UI 不显示
-- F08 删除为 `softDeleteHabit`（`deleted_at`），与归档 `setArchived` 分离
-- 仅 Android，无 iOS 工程
-- 备份导出/导入目前通过文本复制粘贴，尚无文件选择器
-- 旧版 SharedPreferences key 在迁移成功后仍保留作灾难恢复，尚未清理
-- B3 精确闹钟权限未预先授权；先评估普通定时通知是否满足需求
-- 文档说明：`docs/db-schema.md` 为第一阶段 v1 原始设计稿，已被 `docs/feature-001/FEATURE_001_DATA_MODEL.md` 的 schema v2 设计取代；代码与冻结设计一致为 v2
+- `CalendarReminderScheduler.kt`：创建/查找日历、按习惯配置生成重复事件与 0 分钟提醒、重建时清理旧事件、存储日历 ID/事件 ID。
+- 优先使用可见且同步的日历（如 Honor 的 Phone 日历），按标题前缀 `至千里：` 清理旧提醒事件。
+- 重复提醒和计划日期处理。
+- 达标取消及撤销后的重新安排。
+- 系统重启、时间变化及升级后的恢复（`ReminderSystemReceiver`）。
+- Android 单元测试通过（CI Run `52223626383`）。
+
+### 待真机验收
+
+- HONOR 真机通知验收：安装新 APK，授予日历权限，设置 2–3 分钟后的提醒，关闭应用，检查系统日历事件与通知声音。
+- 华为/荣耀/小米/OPPO/vivo 最终通知行为验证。
+
+### 旧 AlarmManager 代码状态
+
+旧 `AlarmManager` 代码仍保留在 `ReminderScheduler.kt` 中，但仅作为升级兼容清理用途：`cancelAllLegacyAlarms` 清理旧版本保存的闹钟，`handleAlarm` 只取消遗留闹钟，不再显示通知。主提醒路线已切换为系统日历事件。
+
+### 日历应用通知配置说明
+
+日历应用自身的通知权限、声音和提醒配置属于 Android 系统及日历应用范围，不属于至千里的开发任务。
+
+## 坚果云同步状态
+
+- 已完成：WebDAV 技术调查与同步架构设计（`docs/ZQL-NEXT-002_NUTSTORE_SYNC_DESIGN.md`）。
+- 未完成：同步代码未实施；数据库结构未变更。
+- 仍需审查：数据合并、设备身份、冲突处理、墓碑、加密方案。
+- 未经用户批准，不得修改同步相关数据库结构或开始同步开发。
+
+## 备份功能
+
+- 标记为已完成用户验收。
+- 不再列为待开发项目。
+
+## 已通过自动化测试的功能
+
+- `flutter analyze`：通过
+- `flutter test`：通过（CI）
+- `cd android && ./gradlew :app:testDebugUnitTest`：通过（CI）
+- Release APK 构建与签名校验：通过（CI）
+
+## 已通过真机验收的功能
+
+- UX-1 至 UX-5、UX-7：M3 验收有条件通过。
+- 备份导出与导入：用户验收通过。
+- 系统日历提醒：Honor Phone 日历可触发通知（已验证）。
+
+## 待真机验收的功能
+
+- UX-6 提醒通知最终验收（HONOR 设备）。
+- ARCH-REFIT-001 真机验证。
+
+## 尚未开发的功能
+
+- 坚果云多设备同步（设计完成，代码未实施）。
+- iOS 支持（无 iOS 工程）。
+- 文件选择器备份导出/导入（当前通过文本复制粘贴）。
+
+## 当前技术风险
+
+- 提醒通知依赖系统日历应用，不同品牌设备行为可能不同。
+- 提醒事件使用日历应用默认通知声音，不能完全复用应用自定义声音。
+- 本地无 Java，Android 单元测试依赖 GitHub Actions。
+- HANDOFF.md 内容为其他项目（红圈健康监测）遗留，与本项目无关，待清理确认。
+
+## 下一阶段开发任务
+
+1. 用户安装新 APK 并完成提醒真机验收。
+2. 用户确认坚果云设计报告第 10 节后，按阶段 0→4 开发同步。
+3. 继续 DBD-GITHUB-READY-001 文档与云端开发准备。
