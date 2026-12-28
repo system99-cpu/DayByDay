@@ -31,7 +31,7 @@ docs/          # 文档
 ## 3. 数据层
 
 - `AppDatabase`：SQLite 连接与 schema 版本管理。
-- `HabitDao`：habits/check_ins/meta 表 CRUD。
+- `HabitDao`：habits/categories/check_ins/habit_target_history/meta 五张表 CRUD。
 - `Migrator`：SharedPreferences → SQLite 一次性迁移。
 - `backup_codec.dart`：JSON 信封 v2 导出/导入，兼容 v1。
 
@@ -57,6 +57,13 @@ docs/          # 文档
 - `ReminderScheduler.kt` 仍保留旧 AlarmManager 实现（`setAlarm`、`scheduleNextForSeries` 等）。
 - 仅作为升级兼容清理：`cancelAllLegacyAlarms` 清理旧闹钟，`handleAlarm` 只取消遗留闹钟。
 - 主提醒路线已切换为系统日历事件，AlarmManager 不再作为主调度机制。
+
+### 权限边界
+
+- 至千里的日历读写权限：创建和管理提醒事件。
+- 至千里的通知权限：应用自身的测试通知等功能。
+- 日历应用的通知与声音：由系统日历应用管理。
+- 至千里的打卡成功音效与日历提醒声音是两回事；自定义声音不控制日历事件提醒。
 
 ### 原生模块
 

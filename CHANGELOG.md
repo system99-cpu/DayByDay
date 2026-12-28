@@ -1,24 +1,5 @@
 # CHANGELOG
 
-## [未发布] - 2026-12-24
-
-### 修复
-
-- 红圈健康监测崩溃预防（防御性修改，不改产品规则、权限、Service、Manifest）：
-  - `OverlayForegroundService.onDestroy()` 注销广播包裹 `runCatching`；`buildNotification()` 字符串资源读取异常时回退默认文案
-  - `NavigationNotificationListener.onListenerConnected()` 异常捕获拓宽为 `Exception`，`activeNotifications` 增加空值保护；`onDestroy()` 增加 `destroying` 守卫，防止内部回调误置断开故障
-  - `CommunicationBridge.hasPendingTicker()` 改为内部布尔标志跟踪，替代 `handler.hasCallbacks()`
-
-### 文档
-
-- 新增 `docs/DBD-HEALTH-MONITOR_INSTALL_AND_SELF_TEST.md`：红圈安装与自测文档（T1–T10）
-- 新增 `HANDOFF.md`：记录本次修复与交接状态
-
-### 测试
-
-- 修正 `OverlayForegroundServiceModeTest`、`NavigationNotificationListenerTest`、`CommunicationBridgeLifecycleTest`、`HealthMonitorSuspendTest` 共 4 个失败用例
-- Android JVM 单元测试 182 个全部通过（`:app:testDebugUnitTest`，`BUILD SUCCESSFUL`）；真机/模拟器场景待验证
-
 ## [1.0.0] - 2026-12-21
 
 ### 新增

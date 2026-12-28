@@ -2,7 +2,7 @@
 
 - 项目：至千里 / DayByDay
 - 日期：2026-12-28
-- 当前 Git 基线：`main` 分支，HEAD `7d475e3`（merge: integrate origin/main）
+- 当前 Git 基线：`main` 分支（与 origin/main 保持一致）
 - 当前版本：1.1.1+12
 - 数据库 schema 版本：4（`AppDatabase.version = 4`）
 - Android applicationId：`com.funny.habit.daily_habit`
@@ -29,7 +29,7 @@
 - UX-7：中英文切换及小红花庆祝
 - 备份导出到指定目录及数据恢复
 - 正式签名及云端构建体系
-- ARCH-REFIT-001：系统原生能力复用与授权体验整改（Stage A/B 完成）
+- ARCH-REFIT-001：系统原生能力复用与授权体验整改（Stage A/B/C 代码及云端验证完成）
 
 ## 提醒功能（UX-6）详细状态
 
@@ -100,14 +100,12 @@
 
 - 坚果云多设备同步（设计完成，代码未实施）。
 - iOS 支持（无 iOS 工程）。
-- 文件选择器备份导出/导入（当前通过文本复制粘贴）。
 
 ## 当前技术风险
 
 - 提醒通知依赖系统日历应用，不同品牌设备行为可能不同。
 - 提醒事件使用日历应用默认通知声音，不能完全复用应用自定义声音。
 - 本地无 Java，Android 单元测试依赖 GitHub Actions。
-- HANDOFF.md 内容为其他项目（红圈健康监测）遗留，与本项目无关，待清理确认。
 
 ## 下一阶段开发任务
 
