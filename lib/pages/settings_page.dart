@@ -40,8 +40,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       const ReminderNotificationPermission.unknown();
   CalendarPermission _calendarPermission =
       const CalendarPermission.unknown();
-  BatteryOptimizationPermission _batteryOptimizationPermission =
-      const BatteryOptimizationPermission.unknown();
 
   String _languageLabel(AppLanguage language) {
     switch (language) {
@@ -68,7 +66,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     _loadAppVersion();
     _loadNotificationPermission();
     _loadCalendarPermission();
-    _loadBatteryOptimizationPermission();
   }
 
   @override
@@ -88,8 +85,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     if (state == AppLifecycleState.resumed) {
       _loadNotificationPermission();
       _loadCalendarPermission();
-      _loadBatteryOptimizationPermission();
-    }
+      }
   }
 
   void _setLanguage(AppLanguage language) {
@@ -178,36 +174,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
         return '未允许日历权限，无法创建系统提醒，点击申请';
       case CalendarPermissionStatus.unknown:
         return permission.error ?? '无法获取日历权限状态';
-    }
-  }
-
-  Future<void> _loadBatteryOptimizationPermission() async {
-    final permission = await _schedulerService.getBatteryOptimizationStatus();
-    if (!mounted) return;
-    setState(() => _batteryOptimizationPermission = permission);
-  }
-
-  Future<void> _openBatteryOptimizationSettings() async {
-    final ok = await _schedulerService.openBatteryOptimizationSettings();
-    if (!mounted) return;
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('无法打开电池优化设置')),
-      );
-    }
-    await _loadBatteryOptimizationPermission();
-  }
-
-  String _batteryOptimizationStatusText(
-    BatteryOptimizationPermission permission,
-  ) {
-    switch (permission.status) {
-      case BatteryOptimizationStatus.ignored:
-        return '已忽略电池优化，后台提醒更可靠';
-      case BatteryOptimizationStatus.notIgnored:
-        return '未忽略电池优化，后台可能不提醒，点击前往系统设置';
-      case BatteryOptimizationStatus.unknown:
-        return permission.error ?? '无法获取电池优化状态';
     }
   }
 
@@ -628,36 +594,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                       onTap: granted
                           ? _openCalendarSettings
                           : _requestCalendarPermission,
-                    );
-                  },
-                ),
-                const Divider(height: 1, indent: 56),
-                Builder(
-                  builder: (context) {
-                    final ignored =
-                        _batteryOptimizationPermission.isIgnored;
-                    final statusColor = ignored ? Colors.green : Colors.red;
-                    return ListTile(
-                      key: const ValueKey('open-battery-optimization-settings'),
-                      leading: Icon(
-                        ignored
-                            ? Icons.battery_saver_outlined
-                            : Icons.battery_alert_outlined,
-                        color: statusColor,
-                      ),
-                      title: Text(
-                        '电池优化设置',
-                        style: TextStyle(color: statusColor),
-                      ),
-                      subtitle: Text(
-                        _batteryOptimizationStatusText(
-                          _batteryOptimizationPermission,
-                        ),
-                      ),
-                      trailing: ignored
-                          ? const Icon(Icons.check, color: Colors.green)
-                          : const Icon(Icons.chevron_right),
-                      onTap: _openBatteryOptimizationSettings,
                     );
                   },
                 ),

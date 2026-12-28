@@ -152,6 +152,17 @@ object ReminderScheduler {
         return CalendarReminderScheduler.rescheduleFromStore(context)
     }
 
+    /** 清理旧版 AlarmManager 遗留闹钟（升级兼容）。 */
+    fun cancelAllLegacyAlarms(context: Context) {
+        try {
+            val keys = ReminderScheduleStore.getScheduledKeys(context)
+            for (key in keys) cancelSeries(context, key)
+            ReminderScheduleStore.setScheduledKeys(context, emptySet())
+        } catch (e: Exception) {
+            Log.w(TAG, "清理旧版闹钟失败：${e.message}")
+        }
+    }
+
     private fun reschedule(
         context: Context,
         configs: List<HabitReminderConfig>,
@@ -266,38 +277,10 @@ object ReminderScheduler {
     }
 
     /**
-     * 闹钟触发：校验配置仍然有效、今天未被达标抑制后显示通知，并衔接下一次。
+     * 旧版 AlarmManager 触发入口：当前提醒已由系统日历托管，这里只取消遗留闹钟，避免重复通知。
      */
     fun handleAlarm(context: Context, habitId: String, seriesKey: String, fireAtMs: Long) {
-        val zone = TimeZone.getDefault()
-        val now = System.currentTimeMillis()
-        val config = ReminderScheduleStore.loadConfigs(context).firstOrNull { it.habitId == habitId }
-            ?: return
-        val parts = seriesKey.split("|")
-        if (parts.size != 3 || parts[0] != habitId) return
-        val time = parts[1]
-        val offsetIndex = parts[2].toIntOrNull() ?: return
-        val series = ReminderScheduleLogic.seriesOf(config)
-        if (series.none { it.seriesKey == seriesKey }) return
-
-        val suppressed = config.suppressToday &&
-            ReminderScheduleLogic.isSameLocalDay(fireAtMs, now, zone)
-        if (!suppressed) {
-            val notifier = ReminderNotifications(context)
-            val soundRepeatCount =
-                config.times.firstOrNull { it.time.trim() == time.trim() }?.soundRepeatCount ?: 1
-            // 主动播放声音/振动，避免系统降级通知为静音时无感知。
-            notifier.playReminderAlert(config.soundUri, soundRepeatCount)
-            notifier.showHabitReminder(
-                habitId = habitId,
-                habitName = config.habitName,
-                seriesKey = seriesKey,
-                rawSoundUri = config.soundUri,
-            )
-        }
-        // 以当前时刻为下界：错过的实例不补发，直接安排下一次。
-        val nextAfter = if (now > fireAtMs) now else fireAtMs + 1000L
-        scheduleNextForSeries(context, config, time, offsetIndex, nextAfter, zone)
+        cancelSeries(context, seriesKey)
     }
 
     /** 读取待处理的提醒点击 habitId（启动时使用）。 */
