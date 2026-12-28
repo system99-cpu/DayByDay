@@ -69,6 +69,9 @@ class _HabitEditPageState extends State<HabitEditPage> {
   // 多提醒时间
   late List<_ReminderEntry> _reminders;
 
+  // 提醒声音重复次数（所有提醒时间共用）
+  int _reminderSoundRepeatCount = 1;
+
   // 提醒提示音（UX-4）
   String? _reminderSoundUri;
   String? _reminderSoundName;
@@ -107,6 +110,10 @@ class _HabitEditPageState extends State<HabitEditPage> {
     _initialEffectiveDate = dateKey(_targetEffectiveDate);
 
     _reminders = _parseReminders(habit);
+
+    _reminderSoundRepeatCount = _reminders.isEmpty
+        ? 1
+        : _reminders.first.soundRepeatCount.clamp(1, 3);
 
     _reminderSoundUri = habit?.reminderSoundUri;
     _reminderSoundName = habit?.reminderSoundName;
@@ -378,6 +385,24 @@ class _HabitEditPageState extends State<HabitEditPage> {
           Text(
             '系统默认、静音与指定声音可明确区分；试听不会创建提醒。\n通知形式：若选择静音，将不会播放声音，部分手机也不会弹出明显横幅；如需明显提醒，请选择有声音的通知。',
             style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '声音重复次数',
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final c in [1, 2, 3])
+                ChoiceChip(
+                  label: Text('$c次'),
+                  selected: _reminderSoundRepeatCount == c,
+                  onSelected: (_) =>
+                      setState(() => _reminderSoundRepeatCount = c),
+                ),
+            ],
           ),
           const SizedBox(height: 20),
 
@@ -826,11 +851,18 @@ class _HabitEditPageState extends State<HabitEditPage> {
               Icon(Icons.alarm, color: scheme.onSurfaceVariant),
               const SizedBox(width: 8),
               Expanded(
-                child: TextButton(
-                  onPressed: () => _editReminderTime(index),
-                  child: Text(
-                    entry.time.isEmpty ? '设置提醒开始时间' : '提醒开始时间：${entry.time}',
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '提醒开始时间',
+                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                    ),
+                    TextButton(
+                      onPressed: () => _editReminderTime(index),
+                      child: Text(entry.time.isEmpty ? '设置时间' : entry.time),
+                    ),
+                  ],
                 ),
               ),
               IconButton(
@@ -854,23 +886,6 @@ class _HabitEditPageState extends State<HabitEditPage> {
                   label: Text('$c次'),
                   selected: entry.repeatCount == c,
                   onSelected: (_) => setState(() => entry.repeatCount = c),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '声音重复次数',
-            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final c in [1, 2, 3])
-                ChoiceChip(
-                  label: Text('$c次'),
-                  selected: entry.soundRepeatCount == c,
-                  onSelected: (_) => setState(() => entry.soundRepeatCount = c),
                 ),
             ],
           ),
@@ -901,7 +916,13 @@ class _HabitEditPageState extends State<HabitEditPage> {
 
   void _addReminder() {
     setState(() {
-      _reminders.add(_ReminderEntry(time: '', repeatCount: 1));
+      _reminders.add(
+        _ReminderEntry(
+          time: '',
+          repeatCount: 1,
+          soundRepeatCount: _reminderSoundRepeatCount,
+        ),
+      );
     });
   }
 
@@ -1026,7 +1047,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
             (e) => {
               'time': e.time,
               'repeatCount': e.repeatCount,
-              'soundRepeatCount': e.soundRepeatCount,
+              'soundRepeatCount': _reminderSoundRepeatCount,
             },
           )
           .toList(),
