@@ -107,5 +107,6 @@ Stage B 进一步要求候选日历的 `CALENDAR_ACCESS_LEVEL >= 500`，只选�
 - `cd android && ./gradlew :app:testDebugUnitTest --no-daemon`
 - Debug/Release 构建验证
 
-最终 Commit SHA 与 Run ID 将在推送后补充。
+最终 Commit SHA：`aeab12d1f05e67b06947811502cb084eef376a8e`
+GitHub Actions Run ID：`52222013366`（test job 与 release job 均 success）
 PY
