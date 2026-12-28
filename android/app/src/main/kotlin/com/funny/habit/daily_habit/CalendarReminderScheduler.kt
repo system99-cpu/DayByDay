@@ -77,12 +77,12 @@ object CalendarReminderScheduler {
         nowMs: Long,
     ): ReminderScheduler.SyncResult {
         val zone = TimeZone.getDefault()
-        // 先清空本应用创建的日历事件，再按当前配置重建，避免重复和过期事件。
+        // 先清理本应用此前创建的所有提醒事件（含旧版本地日历），避免重复和过期事件。
+        deleteManagedEvents(context)
         val calendarId = ensureCalendar(context) ?: return ReminderScheduler.SyncResult(
             scheduledCount = 0,
             exactAlarmAllowed = false,
         )
-        deleteAllEvents(context, calendarId)
 
         var scheduled = 0
         val eventIds = ArrayList<Long>()
@@ -110,28 +110,38 @@ object CalendarReminderScheduler {
         )
     }
 
+    /**
+     * 优先使用设备上已有的、可见且参与同步的日历（如 Honor 的“Phone”日历）。
+     * 这类日历由系统日历应用托管，提醒通知更可靠；避免使用本应用私有的本地日历，
+     * 因为部分品牌不会为本地日历触发提醒通知。
+     */
     private fun ensureCalendar(context: Context): Long? {
-        val existing = findCalendar(context)
-        if (existing != null) return existing
+        val synced = findVisibleCalendar(context, syncedOnly = true)
+        if (synced != null) return synced
+        val visible = findVisibleCalendar(context, syncedOnly = false)
+        if (visible != null) return visible
         return createCalendar(context)
     }
 
-    private fun findCalendar(context: Context): Long? {
-        val projection = arrayOf(
-            CalendarContract.Calendars._ID,
-            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
-            CalendarContract.Calendars.ACCOUNT_NAME,
-            CalendarContract.Calendars.ACCOUNT_TYPE,
-        )
-        val selection = "${CalendarContract.Calendars.ACCOUNT_NAME}=? AND ${CalendarContract.Calendars.ACCOUNT_TYPE}=?"
-        val args = arrayOf(ACCOUNT_NAME, CalendarContract.ACCOUNT_TYPE_LOCAL)
+    private fun findVisibleCalendar(context: Context, syncedOnly: Boolean): Long? {
+        val projection = arrayOf(CalendarContract.Calendars._ID)
+        val selection = if (syncedOnly) {
+            "${CalendarContract.Calendars.VISIBLE}=? AND ${CalendarContract.Calendars.SYNC_EVENTS}=?"
+        } else {
+            "${CalendarContract.Calendars.VISIBLE}=?"
+        }
+        val args = if (syncedOnly) {
+            arrayOf("1", "1")
+        } else {
+            arrayOf("1")
+        }
         return try {
             context.contentResolver.query(
                 CalendarContract.Calendars.CONTENT_URI,
                 projection,
                 selection,
                 args,
-                null,
+                "${CalendarContract.Calendars._ID} ASC",
             )?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getLong(cursor.getColumnIndexOrThrow(CalendarContract.Calendars._ID)) else null
             }
@@ -226,15 +236,32 @@ object CalendarReminderScheduler {
         else -> null
     }
 
-    private fun deleteAllEvents(context: Context, calendarId: Long) {
+    /** 删除本应用此前创建的所有提醒事件（按标题前缀匹配），避免误删用户其它日程。 */
+    private fun deleteManagedEvents(context: Context) {
         try {
-            context.contentResolver.delete(
+            context.contentResolver.query(
                 CalendarContract.Events.CONTENT_URI,
-                "${CalendarContract.Events.CALENDAR_ID}=?",
-                arrayOf(calendarId.toString()),
-            )
+                arrayOf(CalendarContract.Events._ID),
+                "${CalendarContract.Events.TITLE} LIKE ?",
+                arrayOf("至千里：%"),
+                null,
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(CalendarContract.Events._ID)
+                while (cursor.moveToNext()) {
+                    val eventId = cursor.getLong(idColumn)
+                    try {
+                        context.contentResolver.delete(
+                            ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId),
+                            null,
+                            null,
+                        )
+                    } catch (e: Exception) {
+                        Log.w(TAG, "删除提醒事件失败：${e.message}")
+                    }
+                }
+            }
         } catch (e: Exception) {
-            Log.w(TAG, "删除日历事件失败：${e.message}")
+            Log.w(TAG, "查询提醒事件失败：${e.message}")
         }
     }
 
