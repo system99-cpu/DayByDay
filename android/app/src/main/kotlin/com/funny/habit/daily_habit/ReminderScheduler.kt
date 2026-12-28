@@ -100,16 +100,56 @@ object ReminderScheduler {
         }
     }
 
-    /** Flutter 推送新配置快照后整体重排：取消已移除的序列，安排所有当前序列。 */
-    fun syncConfigs(context: Context, configsJson: String): SyncResult {
-        val configs = ReminderScheduleStore.saveConfigs(context, configsJson)
-        return reschedule(context, configs, System.currentTimeMillis())
+    fun batteryOptimizationStatus(context: Context): Map<String, Any?> {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val ignored = try {
+            pm.isIgnoringBatteryOptimizations(context.packageName)
+        } catch (_: Exception) {
+            false
+        }
+        return mapOf(
+            "status" to if (ignored) "ignored" else "not_ignored",
+            "ignored" to ignored,
+        )
     }
 
-    /** 读取已保存快照，从当前时刻重建全部闹钟（重启、升级、时间/时区变化后调用）。 */
+    fun openBatteryOptimizationSettings(context: Context, activity: Activity?): Map<String, Any?> {
+        val packageUri = Uri.parse("package:${context.packageName}")
+        return try {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri)
+            if (activity != null) {
+                activity.startActivity(intent)
+            } else {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }
+            mapOf("status" to "success", "opened" to true)
+        } catch (e: Exception) {
+            Log.w(TAG, "打开电池优化设置失败，尝试系统设置列表：${e.message}")
+            try {
+                val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(fallback)
+                mapOf("status" to "success", "opened" to true)
+            } catch (e2: Exception) {
+                Log.e(TAG, "打开电池优化设置失败：${e2.message}")
+                mapOf(
+                    "status" to "error",
+                    "opened" to false,
+                    "message" to (e2.message ?: "无法打开电池优化设置"),
+                )
+            }
+        }
+    }
+
+    /** Flutter 推送新配置快照后整体重排：通过系统日历重建提醒事件。 */
+    fun syncConfigs(context: Context, configsJson: String): SyncResult {
+        return CalendarReminderScheduler.syncConfigs(context, configsJson)
+    }
+
+    /** 读取已保存快照，从当前时刻重建系统日历提醒事件。 */
     fun rescheduleFromStore(context: Context): SyncResult {
-        val configs = ReminderScheduleStore.loadConfigs(context)
-        return reschedule(context, configs, System.currentTimeMillis())
+        return CalendarReminderScheduler.rescheduleFromStore(context)
     }
 
     private fun reschedule(

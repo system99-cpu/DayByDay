@@ -170,3 +170,130 @@ class ReminderSchedulerService {
     }
   }
 }
+
+/// 日历提醒权限状态（通过系统日历创建可靠提醒）。
+enum CalendarPermissionStatus { granted, denied, unknown }
+
+class CalendarPermission {
+  const CalendarPermission({
+    required this.status,
+    this.error,
+  });
+
+  const CalendarPermission.unknown({String? error})
+      : this(status: CalendarPermissionStatus.unknown, error: error);
+
+  final CalendarPermissionStatus status;
+  final String? error;
+
+  bool get isGranted => status == CalendarPermissionStatus.granted;
+}
+
+extension ReminderSchedulerServiceCalendar on ReminderSchedulerService {
+  Future<CalendarPermission> getCalendarPermissionStatus() async {
+    try {
+      final map = await ReminderSchedulerService.channel.invokeMethod<Map<Object?, Object?>>(
+        'getCalendarPermissionStatus',
+      );
+      if (map == null) {
+        return const CalendarPermission.unknown(error: '返回为空');
+      }
+      final raw = map['status'] as String?;
+      final status = switch (raw) {
+        'granted' => CalendarPermissionStatus.granted,
+        'denied' => CalendarPermissionStatus.denied,
+        _ => CalendarPermissionStatus.unknown,
+      };
+      return CalendarPermission(status: status);
+    } on PlatformException catch (e) {
+      return CalendarPermission.unknown(error: e.message ?? e.code);
+    } catch (_) {
+      return const CalendarPermission.unknown(error: '当前平台不支持日历权限查询');
+    }
+  }
+
+  Future<CalendarPermission> requestCalendarPermission() async {
+    try {
+      final map = await ReminderSchedulerService.channel.invokeMethod<Map<Object?, Object?>>(
+        'requestCalendarPermission',
+      );
+      final raw = map?['status'] as String?;
+      final status = switch (raw) {
+        'granted' => CalendarPermissionStatus.granted,
+        'denied' => CalendarPermissionStatus.denied,
+        _ => CalendarPermissionStatus.unknown,
+      };
+      return CalendarPermission(status: status, error: map?['message'] as String?);
+    } on PlatformException catch (e) {
+      return CalendarPermission.unknown(error: e.message ?? e.code);
+    } catch (_) {
+      return const CalendarPermission.unknown(error: '当前平台不支持日历权限申请');
+    }
+  }
+
+  Future<bool> openCalendarSettings() async {
+    try {
+      final map = await ReminderSchedulerService.channel.invokeMethod<Map<Object?, Object?>>(
+        'openCalendarSettings',
+      );
+      return map?['status'] == 'success';
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+/// 电池优化状态（忽略电池优化可提高后台提醒可靠性）。
+enum BatteryOptimizationStatus { ignored, notIgnored, unknown }
+
+class BatteryOptimizationPermission {
+  const BatteryOptimizationPermission({
+    required this.status,
+    this.error,
+  });
+
+  const BatteryOptimizationPermission.unknown({String? error})
+      : this(status: BatteryOptimizationStatus.unknown, error: error);
+
+  final BatteryOptimizationStatus status;
+  final String? error;
+
+  bool get isIgnored => status == BatteryOptimizationStatus.ignored;
+}
+
+extension ReminderSchedulerServiceBatteryOptimization on ReminderSchedulerService {
+  Future<BatteryOptimizationPermission> getBatteryOptimizationStatus() async {
+    try {
+      final map = await ReminderSchedulerService.channel.invokeMethod<Map<Object?, Object?>>(
+        'getBatteryOptimizationStatus',
+      );
+      if (map == null) {
+        return const BatteryOptimizationPermission.unknown(error: '返回为空');
+      }
+      final raw = map['status'] as String?;
+      final status = switch (raw) {
+        'ignored' => BatteryOptimizationStatus.ignored,
+        'not_ignored' => BatteryOptimizationStatus.notIgnored,
+        _ => BatteryOptimizationStatus.unknown,
+      };
+      return BatteryOptimizationPermission(status: status);
+    } on PlatformException catch (e) {
+      return BatteryOptimizationPermission.unknown(error: e.message ?? e.code);
+    } catch (_) {
+      return const BatteryOptimizationPermission.unknown(
+        error: '当前平台不支持电池优化状态查询',
+      );
+    }
+  }
+
+  Future<bool> openBatteryOptimizationSettings() async {
+    try {
+      final map = await ReminderSchedulerService.channel.invokeMethod<Map<Object?, Object?>>(
+        'openBatteryOptimizationSettings',
+      );
+      return map?['status'] == 'success';
+    } catch (_) {
+      return false;
+    }
+  }
+}

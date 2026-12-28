@@ -459,15 +459,15 @@ void main() {
     });
   });
 
-  group('设置页精确闹钟权限提示', () {
-    testWidgets('未开启时显示红色提示并可前往系统设置', (tester) async {
+  group('设置页日历提醒权限提示', () {
+    testWidgets('未开启时显示红色提示并可申请权限', (tester) async {
       late HabitRepository repo;
       await tester.runAsync(() async {
         repo = await openTestRepository();
         await repo.flush();
       });
-      var openCalls = 0;
-      var allowed = false;
+      var requestCalls = 0;
+      var granted = false;
       mockNative((call) async {
         switch (call.method) {
           case 'getNotificationPermissionStatus':
@@ -479,15 +479,15 @@ void main() {
               'permissionRequestedBefore': true,
               'canRequestPermission': false,
             };
-          case 'getExactAlarmStatus':
+          case 'getCalendarPermissionStatus':
             return {
-              'status': allowed ? 'allowed' : 'denied',
-              'exactAlarmPermissionRequired': true,
+              'status': granted ? 'granted' : 'denied',
+              'granted': granted,
             };
-          case 'openExactAlarmSettings':
-            openCalls++;
-            allowed = true;
-            return {'status': 'success', 'opened': true};
+          case 'requestCalendarPermission':
+            requestCalls++;
+            granted = true;
+            return {'status': 'granted', 'granted': true};
           default:
             return null;
         }
@@ -501,22 +501,22 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('open-exact-alarm-settings')),
+        find.byKey(const ValueKey('request-calendar-permission')),
         200,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('精确闹钟权限设置'), findsOneWidget);
+      expect(find.text('日历提醒权限'), findsOneWidget);
       expect(
-        find.text('未开启精确闹钟权限，提醒可能延迟，点击前往系统设置开启'),
+        find.text('未允许日历权限，无法创建系统提醒，点击申请'),
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const ValueKey('open-exact-alarm-settings')));
+      await tester.tap(find.byKey(const ValueKey('request-calendar-permission')));
       await tester.pumpAndSettle();
-      expect(openCalls, 1);
-      expect(find.text('已允许精确闹钟，提醒可准时触发'), findsOneWidget);
+      expect(requestCalls, 1);
+      expect(find.text('已允许日历提醒，系统日历将按时提醒'), findsOneWidget);
     });
   });
 

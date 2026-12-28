@@ -38,8 +38,10 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   final BackupFileService _backupFiles = const BackupFileService();
   ReminderNotificationPermission _notificationPermission =
       const ReminderNotificationPermission.unknown();
-  ExactAlarmPermission _exactAlarmPermission =
-      const ExactAlarmPermission.unknown();
+  CalendarPermission _calendarPermission =
+      const CalendarPermission.unknown();
+  BatteryOptimizationPermission _batteryOptimizationPermission =
+      const BatteryOptimizationPermission.unknown();
 
   String _languageLabel(AppLanguage language) {
     switch (language) {
@@ -65,7 +67,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     LocaleController.instance.addListener(_onLanguageChanged);
     _loadAppVersion();
     _loadNotificationPermission();
-    _loadExactAlarmPermission();
+    _loadCalendarPermission();
+    _loadBatteryOptimizationPermission();
   }
 
   @override
@@ -84,7 +87,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     // 从系统通知设置返回后刷新权限状态。
     if (state == AppLifecycleState.resumed) {
       _loadNotificationPermission();
-      _loadExactAlarmPermission();
+      _loadCalendarPermission();
+      _loadBatteryOptimizationPermission();
     }
   }
 
@@ -138,33 +142,72 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     await _loadNotificationPermission();
   }
 
-  Future<void> _loadExactAlarmPermission() async {
-    final permission = await _schedulerService.getExactAlarmStatus();
+  Future<void> _loadCalendarPermission() async {
+    final permission = await _schedulerService.getCalendarPermissionStatus();
     if (!mounted) return;
-    setState(() => _exactAlarmPermission = permission);
+    setState(() => _calendarPermission = permission);
   }
 
-  Future<void> _openExactAlarmSettings() async {
-    final ok = await _schedulerService.openExactAlarmSettings();
+  Future<void> _requestCalendarPermission() async {
+    final permission = await _schedulerService.requestCalendarPermission();
+    if (!mounted) return;
+    setState(() => _calendarPermission = permission);
+    if (!permission.isGranted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('需要日历权限才能创建系统提醒')),
+      );
+    }
+  }
+
+  Future<void> _openCalendarSettings() async {
+    final ok = await _schedulerService.openCalendarSettings();
     if (!mounted) return;
     if (!ok) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('无法打开精确闹钟设置')),
+        const SnackBar(content: Text('无法打开日历权限设置')),
       );
     }
-    await _loadExactAlarmPermission();
+    await _loadCalendarPermission();
   }
 
-  String _exactAlarmStatusText(ExactAlarmPermission permission) {
+  String _calendarStatusText(CalendarPermission permission) {
     switch (permission.status) {
-      case ExactAlarmStatus.allowed:
-        return '已允许精确闹钟，提醒可准时触发';
-      case ExactAlarmStatus.denied:
-        return '未开启精确闹钟权限，提醒可能延迟，点击前往系统设置开启';
-      case ExactAlarmStatus.unsupported:
-        return '当前系统不需要精确闹钟权限';
-      case ExactAlarmStatus.unknown:
-        return permission.error ?? '无法获取精确闹钟权限状态';
+      case CalendarPermissionStatus.granted:
+        return '已允许日历提醒，系统日历将按时提醒';
+      case CalendarPermissionStatus.denied:
+        return '未允许日历权限，无法创建系统提醒，点击申请';
+      case CalendarPermissionStatus.unknown:
+        return permission.error ?? '无法获取日历权限状态';
+    }
+  }
+
+  Future<void> _loadBatteryOptimizationPermission() async {
+    final permission = await _schedulerService.getBatteryOptimizationStatus();
+    if (!mounted) return;
+    setState(() => _batteryOptimizationPermission = permission);
+  }
+
+  Future<void> _openBatteryOptimizationSettings() async {
+    final ok = await _schedulerService.openBatteryOptimizationSettings();
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('无法打开电池优化设置')),
+      );
+    }
+    await _loadBatteryOptimizationPermission();
+  }
+
+  String _batteryOptimizationStatusText(
+    BatteryOptimizationPermission permission,
+  ) {
+    switch (permission.status) {
+      case BatteryOptimizationStatus.ignored:
+        return '已忽略电池优化，后台提醒更可靠';
+      case BatteryOptimizationStatus.notIgnored:
+        return '未忽略电池优化，后台可能不提醒，点击前往系统设置';
+      case BatteryOptimizationStatus.unknown:
+        return permission.error ?? '无法获取电池优化状态';
     }
   }
 
@@ -552,12 +595,12 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 const Divider(height: 1, indent: 56),
                 Builder(
                   builder: (context) {
-                    final allowed = _exactAlarmPermission.isAllowed;
-                    final denied = _exactAlarmPermission.status ==
-                        ExactAlarmStatus.denied;
-                    final unknown = _exactAlarmPermission.status ==
-                        ExactAlarmStatus.unknown;
-                    final statusColor = allowed
+                    final granted = _calendarPermission.isGranted;
+                    final denied = _calendarPermission.status ==
+                        CalendarPermissionStatus.denied;
+                    final unknown = _calendarPermission.status ==
+                        CalendarPermissionStatus.unknown;
+                    final statusColor = granted
                         ? Colors.green
                         : denied
                             ? Colors.red
@@ -565,24 +608,56 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                                 ? Colors.red
                                 : scheme.onSurfaceVariant;
                     return ListTile(
-                      key: const ValueKey('open-exact-alarm-settings'),
+                      key: const ValueKey('request-calendar-permission'),
                       leading: Icon(
-                        allowed ? Icons.alarm_on : Icons.alarm_off_outlined,
+                        granted
+                            ? Icons.calendar_month_outlined
+                            : Icons.calendar_today_outlined,
                         color: statusColor,
                       ),
                       title: Text(
-                        '精确闹钟权限设置',
+                        '日历提醒权限',
                         style: TextStyle(color: statusColor),
                       ),
                       subtitle: Text(
-                        _exactAlarmStatusText(_exactAlarmPermission),
+                        _calendarStatusText(_calendarPermission),
                       ),
-                      trailing: allowed
+                      trailing: granted
                           ? const Icon(Icons.check, color: Colors.green)
-                          : denied
-                              ? const Icon(Icons.chevron_right)
-                              : null,
-                      onTap: _openExactAlarmSettings,
+                          : const Icon(Icons.chevron_right),
+                      onTap: granted
+                          ? _openCalendarSettings
+                          : _requestCalendarPermission,
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 56),
+                Builder(
+                  builder: (context) {
+                    final ignored =
+                        _batteryOptimizationPermission.isIgnored;
+                    final statusColor = ignored ? Colors.green : Colors.red;
+                    return ListTile(
+                      key: const ValueKey('open-battery-optimization-settings'),
+                      leading: Icon(
+                        ignored
+                            ? Icons.battery_saver_outlined
+                            : Icons.battery_alert_outlined,
+                        color: statusColor,
+                      ),
+                      title: Text(
+                        '电池优化设置',
+                        style: TextStyle(color: statusColor),
+                      ),
+                      subtitle: Text(
+                        _batteryOptimizationStatusText(
+                          _batteryOptimizationPermission,
+                        ),
+                      ),
+                      trailing: ignored
+                          ? const Icon(Icons.check, color: Colors.green)
+                          : const Icon(Icons.chevron_right),
+                      onTap: _openBatteryOptimizationSettings,
                     );
                   },
                 ),

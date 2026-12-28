@@ -16,9 +16,11 @@ class MainActivity : FlutterActivity() {
     private val schedulerChannelName = "daily_habit/reminder_scheduler"
     private val requestCodePick = 4201
     private val requestCodeNotification = 4202
+    private val requestCodeCalendar = 4203
 
     private var pendingResult: MethodChannel.Result? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingCalendarPermissionResult: MethodChannel.Result? = null
     private var previewRingtone: Ringtone? = null
     private lateinit var notifications: ReminderNotifications
     private var schedulerChannel: MethodChannel? = null
@@ -164,6 +166,39 @@ class MainActivity : FlutterActivity() {
                         )
                     }
 
+                    "getCalendarPermissionStatus" -> {
+                        result.success(CalendarReminderScheduler.permissionStatus(applicationContext))
+                    }
+
+                    "requestCalendarPermission" -> {
+                        if (pendingCalendarPermissionResult != null) {
+                            result.error("request_in_progress", "已有日历权限申请正在进行", null)
+                        } else {
+                            pendingCalendarPermissionResult = result
+                            requestPermissions(
+                                arrayOf(
+                                    Manifest.permission.READ_CALENDAR,
+                                    Manifest.permission.WRITE_CALENDAR,
+                                ),
+                                requestCodeCalendar,
+                            )
+                        }
+                    }
+
+                    "openCalendarSettings" -> {
+                        result.success(CalendarReminderScheduler.openSettings(applicationContext))
+                    }
+
+                    "getBatteryOptimizationStatus" -> {
+                        result.success(ReminderScheduler.batteryOptimizationStatus(applicationContext))
+                    }
+
+                    "openBatteryOptimizationSettings" -> {
+                        result.success(
+                            ReminderScheduler.openBatteryOptimizationSettings(applicationContext, this@MainActivity),
+                        )
+                    }
+
                     "getPendingReminderTap" -> {
                         val id = pendingReminderHabitId
                         pendingReminderHabitId = null
@@ -191,10 +226,16 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != requestCodeNotification) return
-        val result = pendingPermissionResult
-        pendingPermissionResult = null
-        result?.success(notifications.permissionStatus())
+        if (requestCode == requestCodeNotification) {
+            val result = pendingPermissionResult
+            pendingPermissionResult = null
+            result?.success(notifications.permissionStatus())
+            return
+        }
+        if (requestCode != requestCodeCalendar) return
+        val result = pendingCalendarPermissionResult
+        pendingCalendarPermissionResult = null
+        result?.success(CalendarReminderScheduler.permissionStatus(applicationContext))
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
