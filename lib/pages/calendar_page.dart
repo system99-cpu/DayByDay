@@ -245,6 +245,8 @@ const Color kRateLowColor = Color(0xFFF6C4BE); // ≤60%：浅珊瑚红
 const Color kRateAbove60Color = Color(0xFFFBE2A0); // >60%：浅琥珀黄
 const Color kRateAbove80Color = Color(0xFFB5D8F5); // >80%：浅天蓝
 const Color kRateFullColor = Color(0xFF2E9E6E); // 全部完成：实心绿
+const Color kDayDoneColor = Color(0xFF2E9E6E); // 当日习惯已完成：绿色勾
+const Color kDayMissedColor = Color(0xFFD64545); // 当日习惯未完成：红色叉
 
 /// 日历配色说明：颜色与完成率区间一一对应。
 class _DayRateLegend extends StatelessWidget {
@@ -389,7 +391,10 @@ class _DayDetail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // 只列出所选日期应执行的习惯（未删除、未归档且当天在计划内）。
     final habits = repo.activeHabits.where((h) => h.isScheduledOn(day)).toList();
+    final doneCount = habits.where((h) => repo.isChecked(h, day)).length;
+    final isFuture = day.isAfter(today);
     final weekday = kWeekdayNames[day.weekday - 1];
     final label = isSameDay(day, today)
         ? '今天 · ${day.month}月${day.day}日'
@@ -404,7 +409,21 @@ class _DayDetail extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
+              if (habits.isNotEmpty)
+                Text(
+                  '完成 $doneCount/${habits.length}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
           const SizedBox(height: 8),
           if (habits.isEmpty)
             Text(
@@ -420,14 +439,10 @@ class _DayDetail extends StatelessWidget {
                     Icon(habit.icon, size: 18, color: habit.color),
                     const SizedBox(width: 10),
                     Expanded(child: Text(habit.name)),
-                    Icon(
-                      repo.isChecked(habit, day)
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      size: 20,
-                      color: repo.isChecked(habit, day)
-                          ? habit.color
-                          : scheme.outlineVariant,
+                    _dayStatusIcon(
+                      done: repo.isChecked(habit, day),
+                      isFuture: isFuture,
+                      scheme: scheme,
                     ),
                   ],
                 ),
@@ -435,5 +450,21 @@ class _DayDetail extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// 状态标识（仅展示，不可点击）：
+  /// 已完成 = 绿色勾；今天/过去未完成 = 红色叉；未来日期尚未到期 = 灰色空心圆。
+  Widget _dayStatusIcon({
+    required bool done,
+    required bool isFuture,
+    required ColorScheme scheme,
+  }) {
+    if (done) {
+      return const Icon(Icons.check_circle_rounded, size: 22, color: kDayDoneColor);
+    }
+    if (isFuture) {
+      return Icon(Icons.radio_button_unchecked, size: 22, color: scheme.outlineVariant);
+    }
+    return const Icon(Icons.cancel_rounded, size: 22, color: kDayMissedColor);
   }
 }
