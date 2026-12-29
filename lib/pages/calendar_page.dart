@@ -31,6 +31,8 @@ class _CalendarPageState extends State<CalendarPage> {
     final repo = context.watch<HabitRepository>();
     final today = dateOnly(DateTime.now());
     final summary = repo.monthSummary(_month, today);
+    final todayScheduled = repo.scheduledCountOn(today);
+    final todayDone = repo.doneCountOn(today);
 
     return Scaffold(
       appBar: AppBar(title: const Text('打卡日历')),
@@ -64,6 +66,8 @@ class _CalendarPageState extends State<CalendarPage> {
                   repo: repo,
                   onSelect: (day) => setState(() => _selectedDay = day),
                 ),
+                const SizedBox(height: 10),
+                _DayRateLegend(scheme: Theme.of(context).colorScheme),
               ],
             ),
           ),
@@ -72,6 +76,8 @@ class _CalendarPageState extends State<CalendarPage> {
             month: _month,
             scheduled: summary.scheduled,
             done: summary.done,
+            todayScheduled: todayScheduled,
+            todayDone: todayDone,
           ),
           const SizedBox(height: 16),
           _DayDetail(
@@ -185,19 +191,23 @@ class _MonthGrid extends StatelessWidget {
     final isToday = isSameDay(day, today);
 
     Color? fill;
+    var allDone = false;
     if (scheduled > 0 && !isFuture) {
-      if (done == 0) {
-        fill = scheme.surfaceContainerHighest;
-      } else if (done < scheduled) {
-        fill = scheme.primary.withValues(alpha: 0.30);
+      allDone = done == scheduled;
+      if (allDone) {
+        fill = kRateFullColor;
+      } else if (done / scheduled > 0.8) {
+        fill = kRateAbove80Color;
+      } else if (done / scheduled > 0.6) {
+        fill = kRateAbove60Color;
       } else {
-        fill = scheme.primary.withValues(alpha: 0.85);
+        fill = kRateLowColor;
       }
     }
 
     final textColor = isFuture
         ? scheme.outline
-        : (scheduled > 0 && done == scheduled ? Colors.white : scheme.onSurface);
+        : (allDone ? Colors.white : scheme.onSurface);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -229,32 +239,123 @@ class _MonthGrid extends StatelessWidget {
   }
 }
 
+/// 每日完成率配色：按完成率从低到高使用不同色相，方便一眼区分。
+/// 红 = 低完成，黄 = 一般，蓝 = 较高，绿 = 全部完成。
+const Color kRateLowColor = Color(0xFFF6C4BE); // ≤60%：浅珊瑚红
+const Color kRateAbove60Color = Color(0xFFFBE2A0); // >60%：浅琥珀黄
+const Color kRateAbove80Color = Color(0xFFB5D8F5); // >80%：浅天蓝
+const Color kRateFullColor = Color(0xFF2E9E6E); // 全部完成：实心绿
+
+/// 日历配色说明：颜色与完成率区间一一对应。
+class _DayRateLegend extends StatelessWidget {
+  const _DayRateLegend({required this.scheme});
+
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    const items = <(Color, String)>[
+      (kRateLowColor, '≤60%'),
+      (kRateAbove60Color, '>60%'),
+      (kRateAbove80Color, '>80%'),
+      (kRateFullColor, '全部完成'),
+    ];
+    final labelColor = scheme.onSurfaceVariant;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 16,
+      runSpacing: 6,
+      children: [
+        for (final (color, label) in items)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(fontSize: 11, color: labelColor),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
     required this.month,
     required this.scheduled,
     required this.done,
+    required this.todayScheduled,
+    required this.todayDone,
   });
 
   final DateTime month;
   final int scheduled;
   final int done;
+  final int todayScheduled;
+  final int todayDone;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final rate = scheduled == 0 ? 0 : (done / scheduled * 100).round();
+    final todayRate = todayScheduled == 0
+        ? null
+        : (todayDone / todayScheduled * 100).round();
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Row(
+      child: Column(
         children: [
-          Expanded(child: _stat('本月完成', '$done 次', scheme)),
-          Expanded(child: _stat('应打卡', '$scheduled 次', scheme)),
-          Expanded(child: _stat('完成率', '$rate%', scheme)),
+          Row(
+            children: [
+              Expanded(child: _stat('本月完成', '$done 次', scheme)),
+              Expanded(child: _stat('应打卡', '$scheduled 次', scheme)),
+              Expanded(child: _stat('完成率', '$rate%', scheme)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '今日完成率',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  todayRate == null ? '—' : '$todayRate%',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
