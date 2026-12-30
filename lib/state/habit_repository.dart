@@ -8,6 +8,7 @@ import '../db/habit_dao.dart';
 import '../db/migrator.dart';
 import '../models/category.dart';
 import '../models/habit.dart';
+import '../services/sound_service.dart';
 import '../storage/legacy_prefs.dart';
 import '../utils/date_utils.dart';
 
@@ -61,6 +62,9 @@ class HabitRepository extends ChangeNotifier {
 
   /// 本机声音开关（默认开启）。
   bool _soundEnabled = true;
+
+  /// 本机打卡成功提示音标识（设备级设置，不进入备份）。
+  String _checkInSoundId = kDefaultCheckInSoundId;
 
   bool _loaded = false;
   Future<void> _queue = Future.value();
@@ -119,6 +123,9 @@ class HabitRepository extends ChangeNotifier {
   /// 本机打卡音效开关；meta 缺失或非 '1' 均为关闭。
   bool get soundEnabled => _soundEnabled;
 
+  /// 本机打卡成功提示音标识。
+  String get checkInSoundId => _checkInSoundId;
+
   /// 打开数据库后的首次加载：先做一次性迁移，再读取数据。
   Future<void> load() async {
     final migrationError = await Migrator.run(
@@ -132,6 +139,8 @@ class HabitRepository extends ChangeNotifier {
     await _dao.ensureDeviceId();
     await _dao.ensureSoundEnabledDefault();
     _soundEnabled = await _dao.getSoundEnabled();
+    _checkInSoundId =
+        checkInSoundOptionById(await _dao.getMeta('check_in_sound')).id;
     await _reload();
     _loaded = true;
     notifyListeners();
@@ -887,6 +896,15 @@ class HabitRepository extends ChangeNotifier {
     await _mutate(() async {
       await _dao.setMeta('sound_enabled', enabled ? '1' : '0');
       _soundEnabled = enabled;
+    });
+    notifyListeners();
+  }
+
+  Future<void> setCheckInSound(String soundId) async {
+    final option = checkInSoundOptionById(soundId);
+    await _mutate(() async {
+      await _dao.setMeta('check_in_sound', option.id);
+      _checkInSoundId = option.id;
     });
     notifyListeners();
   }

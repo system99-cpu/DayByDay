@@ -11,7 +11,7 @@ import 'package:provider/provider.dart';
 
 import 'test_utils.dart';
 
-class FakeSoundPlayer implements SoundPlayer {
+class FakeSoundPlayer extends SoundPlayer {
   int playCount = 0;
 
   @override

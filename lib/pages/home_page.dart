@@ -213,7 +213,7 @@ class _HomePageState extends State<HomePage> {
         return;
       }
       if (repo.soundEnabled) {
-        unawaited(_soundPlayer.playSuccess());
+        unawaited(_soundPlayer.playSound(repo.checkInSoundId));
       }
       final count = repo.checkInCount(habit, _selectedDay);
       final target = repo.targetFor(habit, _selectedDay);
