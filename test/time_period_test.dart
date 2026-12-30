@@ -194,7 +194,7 @@ void main() {
   });
 }
 
-class _FakeSound implements SoundPlayer {
+class _FakeSound extends SoundPlayer {
   @override
   Future<void> playSuccess() async {}
 

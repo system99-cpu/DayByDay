@@ -12,7 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_utils.dart';
 
-class _FakeSound implements SoundPlayer {
+class _FakeSound extends SoundPlayer {
   @override
   Future<void> playSuccess() async {}
 

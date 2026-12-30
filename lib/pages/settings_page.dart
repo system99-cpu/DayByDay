@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -13,6 +15,7 @@ import '../services/backup_file_service.dart';
 import '../services/reminder_notification_service.dart';
 import '../services/reminder_scheduler_service.dart';
 import '../services/reminder_sound_service.dart';
+import '../services/sound_service.dart';
 import '../state/habit_repository.dart';
 import '../utils/reminder_sound.dart';
 import '../widgets/confirm_dialogs.dart';
@@ -22,7 +25,10 @@ import 'habit_edit_page.dart';
 import 'history_page.dart';
 /// 设置页：习惯（分类/音效）、数据备份、已归档习惯管理、关于。
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, this.previewPlayer});
+
+  /// 可选注入的试听播放器（测试用）；为空时使用真实播放器。
+  final SoundPlayer? previewPlayer;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -36,6 +42,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   final ReminderSchedulerService _schedulerService =
       const ReminderSchedulerService();
   final BackupFileService _backupFiles = const BackupFileService();
+  late final SoundPlayer _previewPlayer;
   ReminderNotificationPermission _notificationPermission =
       const ReminderNotificationPermission.unknown();
   CalendarPermission _calendarPermission =
@@ -62,6 +69,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _previewPlayer = widget.previewPlayer ?? AudioplayersSoundPlayer();
     LocaleController.instance.addListener(_onLanguageChanged);
     _loadAppVersion();
     _loadNotificationPermission();
@@ -72,6 +80,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   void dispose() {
     LocaleController.instance.removeListener(_onLanguageChanged);
     WidgetsBinding.instance.removeObserver(this);
+    _previewPlayer.dispose();
     super.dispose();
   }
 
@@ -189,6 +198,146 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       case ReminderNotificationPermissionStatus.unknown:
         return permission.error ?? '无法获取通知权限状态';
     }
+  }
+
+  Future<void> _previewCheckInSound(String soundId) async {
+    await _previewPlayer.playSound(soundId);
+  }
+
+  Future<void> _showCheckInSoundPicker(HabitRepository repo) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('选择提示音'),
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final option in kCheckInSounds)
+                  ListTile(
+                    key: ValueKey('sound-option-${option.id}'),
+                    selected: repo.checkInSoundId == option.id,
+                    leading: Icon(
+                      repo.checkInSoundId == option.id
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                    ),
+                    title: Text(option.name),
+                    subtitle: Text(option.description),
+                    trailing: IconButton(
+                      key: ValueKey('sound-preview-${option.id}'),
+                      tooltip: tr('试听'),
+                      icon: const Icon(Icons.play_circle_outline),
+                      onPressed: () => _previewCheckInSound(option.id),
+                    ),
+                    onTap: () async {
+                      unawaited(_previewCheckInSound(option.id));
+                      try {
+                        await repo.setCheckInSound(option.id);
+                      } catch (_) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('设置失败，请重试')),
+                        );
+                      }
+                      if (dialogContext.mounted) {
+                        Navigator.pop(dialogContext);
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAboutDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('关于'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  key: const ValueKey('about-version'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('至千里'),
+                  subtitle: Text(
+                    'DayByDay · 版本 ${_appVersion ?? '—'} · 本地存储 · 数据仅保存在本机\n'
+                    '备份格式 $_backupVersion · 数据库 schema $_schemaVersion',
+                  ),
+                ),
+                const Divider(height: 1),
+                const ListTile(
+                  key: ValueKey('about-developer'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.person_outline),
+                  title: Text('开发者'),
+                  subtitle: Text('风 · 本项目由风开发'),
+                ),
+                const Divider(height: 1),
+                const ListTile(
+                  key: ValueKey('about-feedback-email'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.mail_outline),
+                  title: Text('反馈邮箱'),
+                  subtitle: SelectableText('systg@163.com'),
+                ),
+                const Divider(height: 1),
+                const ListTile(
+                  key: ValueKey('about-wechat'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.chat_bubble_outline),
+                  title: Text('微信号'),
+                  subtitle: SelectableText('Relightway'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  key: const ValueKey('about-github'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.public),
+                  title: const Text('GitHub'),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('最新版程序及其他程序'),
+                      Text(
+                        _githubUrl,
+                        style: const TextStyle(color: Colors.blue),
+                      ),
+                    ],
+                  ),
+                  trailing: const Icon(Icons.open_in_new, size: 18),
+                  onTap: _openGithub,
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showTestNotificationOptions() async {
@@ -396,6 +545,15 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     }
                   },
                 ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  key: const ValueKey('sound-select'),
+                  leading: const Icon(Icons.music_note_outlined),
+                  title: const Text('提示音'),
+                  subtitle: Text(checkInSoundOptionById(repo.checkInSoundId).name),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _showCheckInSoundPicker(repo),
+                ),
               ],
             ),
             const SizedBox(height: 20),
@@ -477,53 +635,12 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
             _card(
               children: [
                 ListTile(
-                  key: const ValueKey('about-version'),
+                  key: const ValueKey('about-tile'),
                   leading: const Icon(Icons.info_outline),
-                  title: const Text('至千里'),
-                  subtitle: Text(
-                    'DayByDay · 版本 ${_appVersion ?? '—'} · 本地存储 · 数据仅保存在本机\n'
-                    '备份格式 $_backupVersion · 数据库 schema $_schemaVersion',
-                  ),
-                  isThreeLine: true,
-                ),
-                const Divider(height: 1, indent: 56),
-                const ListTile(
-                  key: ValueKey('about-developer'),
-                  leading: Icon(Icons.person_outline),
-                  title: Text('开发者'),
-                  subtitle: Text('风 · 本项目由风开发'),
-                ),
-                const Divider(height: 1, indent: 56),
-                const ListTile(
-                  key: ValueKey('about-feedback-email'),
-                  leading: Icon(Icons.mail_outline),
-                  title: Text('反馈邮箱'),
-                  subtitle: SelectableText('systg@163.com'),
-                ),
-                const Divider(height: 1, indent: 56),
-                const ListTile(
-                  key: ValueKey('about-wechat'),
-                  leading: Icon(Icons.chat_bubble_outline),
-                  title: Text('微信号'),
-                  subtitle: SelectableText('Relightway'),
-                ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  key: const ValueKey('about-github'),
-                  leading: const Icon(Icons.public),
-                  title: const Text('GitHub'),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('最新版程序及其他程序'),
-                      Text(
-                        _githubUrl,
-                        style: const TextStyle(color: Colors.blue),
-                      ),
-                    ],
-                  ),
-                  trailing: const Icon(Icons.open_in_new, size: 18),
-                  onTap: _openGithub,
+                  title: const Text('关于至千里'),
+                  subtitle: Text('版本 ${_appVersion ?? '—'}'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _showAboutDialog,
                 ),
               ],
             ),

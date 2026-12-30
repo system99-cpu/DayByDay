@@ -15,7 +15,7 @@ import 'package:provider/provider.dart';
 
 import 'test_utils.dart';
 
-class TestSoundPlayer implements SoundPlayer {
+class TestSoundPlayer extends SoundPlayer {
   int playCount = 0;
 
   @override
@@ -380,6 +380,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // 左滑出现 编辑 / 恢复 / 删除；编辑打开编辑页。
+      await tester.ensureVisible(find.text('归档习惯'));
+      await tester.pumpAndSettle();
       await _dragLeft(tester, find.text('归档习惯'));
       expect(find.text('编辑'), findsOneWidget);
       expect(find.text('删除'), findsOneWidget);
@@ -400,6 +402,8 @@ void main() {
         await repo.archiveHabit(archived.id);
         await repo.flush();
       });
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('归档习惯'));
       await tester.pumpAndSettle();
       await _dragLeft(tester, find.text('归档习惯'));
       await tester.tap(find.text('删除'));
@@ -449,24 +453,20 @@ void main() {
         buildNumber: '99',
         buildSignature: '',
       );
+      final preview = TestSoundPlayer();
       await tester.pumpWidget(
         ChangeNotifierProvider<HabitRepository>.value(
           value: repo,
-          child: const MaterialApp(home: SettingsPage()),
+          child: MaterialApp(home: SettingsPage(previewPlayer: preview)),
         ),
       );
       await tester.pumpAndSettle();
 
       expect(find.text('习惯分类'), findsOneWidget);
-      expect(
-        find.text(
-          'DayByDay · 版本 9.9.9+99 · 本地存储 · 数据仅保存在本机\n'
-          '备份格式 v${BackupCodec.currentVersion} · 数据库 schema v${AppDatabase.version}',
-        ),
-        findsOneWidget,
-      );
       expect(find.text('打卡成功音效'), findsOneWidget);
       expect(find.text('开启后，打卡成功时播放一段短提示音'), findsOneWidget);
+      expect(find.text('提示音'), findsOneWidget);
+      expect(find.text('经典'), findsOneWidget);
       final soundSwitch = find.byKey(const ValueKey('sound-switch'));
       expect(tester.widget<SwitchListTile>(soundSwitch).value, isTrue);
       await tester.tap(soundSwitch);
@@ -477,6 +477,24 @@ void main() {
         stored = await dao.getMeta('sound_enabled');
       });
       expect(stored, '0');
+
+      // 提示音选择弹窗：可选并试听，选择结果持久化。
+      await tester.tap(find.byKey(const ValueKey('sound-select')));
+      await tester.pumpAndSettle();
+      expect(find.text('选择提示音'), findsOneWidget);
+      expect(find.text('清脆'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sound-preview-chime')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sound-option-chime')));
+      await _settleDb(tester, repo);
+      expect(preview.playCount, greaterThanOrEqualTo(1));
+      expect(repo.checkInSoundId, 'chime');
+      expect(find.text('选择提示音'), findsNothing);
+      expect(find.text('清脆'), findsOneWidget);
+      late String? storedSound;
+      await tester.runAsync(() async {
+        storedSound = await dao.getMeta('check_in_sound');
+      });
+      expect(storedSound, 'chime');
 
       // 导出弹窗 v3 单向兼容说明。
       await tester.tap(find.text('导出备份'));
@@ -523,6 +541,34 @@ void main() {
       expect(repo.activeHabits.single.name, '喝水');
       expect(repo.soundEnabled, isFalse);
       expect(find.text('导入成功'), findsOneWidget);
+
+      // 关于内容收进弹窗：点击带箭头的入口后显示全部信息。
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('about-tile')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('关于至千里'), findsOneWidget);
+      expect(find.text('反馈邮箱'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('about-tile')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'DayByDay · 版本 9.9.9+99 · 本地存储 · 数据仅保存在本机\n'
+          '备份格式 v${BackupCodec.currentVersion} · 数据库 schema v${AppDatabase.version}',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('开发者'), findsOneWidget);
+      expect(find.text('反馈邮箱'), findsOneWidget);
+      expect(find.text('systg@163.com'), findsOneWidget);
+      expect(find.text('微信号'), findsOneWidget);
+      expect(find.text('Relightway'), findsOneWidget);
+      expect(find.text('GitHub'), findsOneWidget);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+      expect(find.text('反馈邮箱'), findsNothing);
       await tester.runAsync(() => repo.flush());
     });
   });

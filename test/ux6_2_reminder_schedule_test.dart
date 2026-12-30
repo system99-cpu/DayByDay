@@ -17,7 +17,7 @@ import 'test_utils.dart';
 
 const MethodChannel _channel = MethodChannel('daily_habit/reminder_scheduler');
 
-class _FakeSound implements SoundPlayer {
+class _FakeSound extends SoundPlayer {
   @override
   Future<void> playSuccess() async {}
 
