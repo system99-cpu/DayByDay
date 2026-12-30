@@ -26,6 +26,8 @@ data class HabitReminderConfig(
     val times: List<ReminderTimeSpec>,
     val soundUri: String?,
     val suppressToday: Boolean,
+    val calendarTitle: String = "",
+    val calendarDescription: String = "",
 )
 
 /** 一条提醒序列：同一习惯、同一提醒时间点、同一重复序号（T/T+5/T+10）。 */

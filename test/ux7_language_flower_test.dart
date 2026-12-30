@@ -62,7 +62,7 @@ void main() {
 
       await tester.tap(find.text('Language'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('中文'));
+      await tester.tap(find.text('Chinese'));
       await tester.pumpAndSettle();
       expect(find.text('设置'), findsOneWidget);
       await tester.runAsync(() => repo.flush());

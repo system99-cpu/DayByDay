@@ -203,8 +203,10 @@ object CalendarReminderScheduler {
         val values = ContentValues().apply {
             put(CalendarContract.Events.DTSTART, instance.fireAtMs)
             put(CalendarContract.Events.DTEND, instance.fireAtMs + 60_000L)
-            put(CalendarContract.Events.TITLE, "至千里：${config.habitName}")
-            put(CalendarContract.Events.DESCRIPTION, "到时间打卡了")
+            val eventTitle = config.calendarTitle.ifBlank { "至千里：${config.habitName}" }
+            val eventDescription = config.calendarDescription.ifBlank { "到时间打卡了" }
+            put(CalendarContract.Events.TITLE, eventTitle)
+            put(CalendarContract.Events.DESCRIPTION, eventDescription)
             put(CalendarContract.Events.CALENDAR_ID, calendarId)
             put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
             if (rrule != null) put(CalendarContract.Events.RRULE, rrule)
@@ -291,8 +293,8 @@ object CalendarReminderScheduler {
             context.contentResolver.query(
                 CalendarContract.Events.CONTENT_URI,
                 arrayOf(CalendarContract.Events._ID),
-                "${CalendarContract.Events.TITLE} LIKE ?",
-                arrayOf("至千里：%"),
+                "${CalendarContract.Events.TITLE} LIKE ? OR ${CalendarContract.Events.TITLE} LIKE ?",
+                arrayOf("至千里：%", "Zhiqianli: %"),
                 null,
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(CalendarContract.Events._ID)

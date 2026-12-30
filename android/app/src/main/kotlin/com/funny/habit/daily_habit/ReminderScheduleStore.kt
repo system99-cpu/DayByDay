@@ -87,6 +87,8 @@ object ReminderScheduleStore {
                         times = times,
                         soundUri = soundUri,
                         suppressToday = obj.optBoolean("suppressToday", false),
+                        calendarTitle = obj.optString("calendarTitle", ""),
+                        calendarDescription = obj.optString("calendarDescription", ""),
                     ),
                 )
             }

@@ -234,7 +234,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorText = '保存失败，请重试';
+        _errorText = tr('保存失败，请重试');
         _saving = false;
       });
     }

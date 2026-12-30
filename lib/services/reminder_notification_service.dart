@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import '../l10n/app_localizations.dart';
 import '../utils/reminder_sound.dart';
 
 /// 通知权限状态。
@@ -229,7 +230,7 @@ class ReminderNotificationService {
       final map = await _channel
           .invokeMethod<Map<Object?, Object?>>('showTestNotification', {
         'title': title,
-        'body': body,
+        'body': tr(body),
         'soundUri': normalized,
         'soundName': soundName,
       });

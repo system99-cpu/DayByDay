@@ -104,7 +104,7 @@ class Migrator {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) {
-        return (parsed: null, error: '旧版备份不是 JSON 对象');
+        return (parsed: null, error: '旧版备份不是有效的数据对象');
       }
       final data = decoded['data'] is Map<String, dynamic>
           ? decoded['data'] as Map<String, dynamic>

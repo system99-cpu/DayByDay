@@ -303,7 +303,7 @@ class _HomePageState extends State<HomePage> {
       SnackBar(
         content: Text('已归档「${habit.name}」，可在 设置 → 已归档习惯 中恢复'),
         action: SnackBarAction(
-          label: '撤销',
+          label: tr('撤销'),
           onPressed: () {
             repo.archiveHabit(habit.id, archived: false);
           },
@@ -752,7 +752,7 @@ class _HomePageState extends State<HomePage> {
                     if (showCompletedToggle) ...[
                       IconButton(
                         key: const ValueKey('show-completed-toggle'),
-                        tooltip: _showCompleted ? '隐藏已完成' : '显示已完成',
+                        tooltip: tr(_showCompleted ? '隐藏已完成' : '显示已完成'),
                         onPressed: _toggleCompletedVisibility,
                         icon: Icon(
                           _showCompleted
