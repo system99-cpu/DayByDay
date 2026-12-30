@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../l10n/app_localizations.dart';
 import '../models/habit.dart';
 
 /// 把当前习惯状态整理成原生调度器使用的提醒配置快照。
@@ -21,6 +22,8 @@ class ReminderPlan {
       result.add(<String, Object?>{
         'habitId': habit.id,
         'habitName': habit.name,
+        'calendarTitle': tr('至千里：${habit.name}'),
+        'calendarDescription': tr('到时间打卡了'),
         'scheduleType': habit.scheduleType,
         'weekdays': habit.weekdays,
         'intervalDays': habit.intervalDays,

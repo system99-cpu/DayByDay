@@ -93,7 +93,10 @@ class LocaleController extends ChangeNotifier {
 }
 
 /// 把中文界面文案翻译为当前语言；无对应翻译时原样返回。
-String tr(String zh) {
+String tr(String zh) => _translate(zh);
+
+/// 递归翻译组合文案中的子片段（供模式规则复用）。
+String _translate(String zh) {
   if (activeLanguageCode == 'zh') return zh;
   final direct = _en[zh];
   if (direct != null) return direct;
@@ -164,13 +167,16 @@ final List<(RegExp, String Function(RegExpMatch))> _patternRules = [
   ),
   (
     RegExp(r'^无法确认通知权限状态(.*?)。请在系统设置中检查“至千里”的通知权限。$'),
-    (m) =>
-        'Cannot confirm notification permission status${m[1]}. '
-        'Check the notification permission for Zhiqianli in system settings.',
+    (m) {
+      final detail = m[1]!.replaceFirst('：', '').trim();
+      return 'Cannot confirm notification permission status'
+          '${detail.isEmpty ? '' : ': ${_translate(detail)}'}. '
+          'Check the notification permission for Zhiqianli in system settings.';
+    },
   ),
   (
     RegExp(r'^测试通知发送失败：(.+)$'),
-    (m) => 'Failed to send test notification: ${m[1]}',
+    (m) => 'Failed to send test notification: ${_translate(m[1]!)}',
   ),
   (
     RegExp(r'^该分类下的 (\d+) 个习惯将回到「未分类」，打卡记录不受影响。$'),
@@ -229,15 +235,15 @@ final List<(RegExp, String Function(RegExpMatch))> _patternRules = [
   ),
   (
     RegExp(r'^开始日期：(.+)$'),
-    (m) => 'Start date: ${_trValue(m[1]!)}',
+    (m) => 'Start date: ${_translate(m[1]!)}',
   ),
   (
     RegExp(r'^结束日期：(.+)$'),
-    (m) => 'End date: ${_trValue(m[1]!)}',
+    (m) => 'End date: ${_translate(m[1]!)}',
   ),
   (
     RegExp(r'^生效日期：(.+)$'),
-    (m) => 'Effective date: ${_trValue(m[1]!)}',
+    (m) => 'Effective date: ${_translate(m[1]!)}',
   ),
   (
     RegExp(r'^共 (\d+) 个图标可选$'),
@@ -278,7 +284,7 @@ final List<(RegExp, String Function(RegExpMatch))> _patternRules = [
   ),
   (
     RegExp(r'^(.+) · 完成 (\d{2}:\d{2})$'),
-    (m) => '${m[1]} · Done ${m[2]}',
+    (m) => '${_translate(m[1]!)} · Done ${m[2]}',
   ),
   (
     RegExp(r'^(.+) · 周([一二三四五六日])$'),
@@ -364,12 +370,36 @@ final List<(RegExp, String Function(RegExpMatch))> _patternRules = [
     RegExp(r'^(.+) · (\d+)$'),
     (m) => '${tr(m[1]!)} · ${m[2]}',
   ),
+  (
+    RegExp(r'^完成 (\d+)/(\d+)$'),
+    (m) => 'Done ${m[1]}/${m[2]}',
+  ),
+  (
+    RegExp(r'^版本 (.+)$'),
+    (m) => 'Version ${m[1]}',
+  ),
+  (
+    RegExp(r'^至千里：(.+)$'),
+    (m) => 'Zhiqianli: ${m[1]}',
+  ),
+  (
+    RegExp(r'^旧数据仍保留，但尚未迁入当前数据库：(.+)$'),
+    (m) => 'Old data is kept but not yet migrated to the current database: ${_translate(m[1]!)}',
+  ),
+  (
+    RegExp(r'^旧版备份解析异常: (.+)$'),
+    (m) => 'Legacy backup parse error: ${m[1]}',
+  ),
+  (
+    RegExp(r'^「(.+)」已归档$'),
+    (m) => 'Archived "${m[1]}"',
+  ),
+  (
+    RegExp(r'^([^·]+) · (.+)$'),
+    (m) => '${_translate(m[1]!)} · ${_translate(m[2]!)}',
+  ),
 ];
 
-String _trValue(String value) {
-  final direct = _en[value];
-  return direct ?? value;
-}
 
 const Map<String, String> _en = {
   '至千里': 'Zhiqianli',
@@ -701,4 +731,60 @@ const Map<String, String> _en = {
       'Changing a past date\'s target is not allowed',
   '备份为空，不包含任何习惯、打卡记录或分类':
       'Backup is empty and contains no habits, check-in records or categories',
+
+  // 全面本地化补充：设置页日历权限、提醒编辑、状态与错误提示
+  '全部完成': 'All done',
+  '今日完成率': "Today's completion rate",
+  '日历提醒权限': 'Calendar reminder permission',
+  '需要日历权限才能创建系统提醒':
+      'Calendar permission is required to create system reminders',
+  '无法打开日历权限设置': 'Cannot open calendar permission settings',
+  '已允许日历提醒，系统日历将按时提醒':
+      'Calendar reminders allowed. The system calendar will remind you on time.',
+  '未允许日历权限，无法创建系统提醒，点击申请':
+      'Calendar permission is off. System reminders cannot be created. Tap to request.',
+  '无法获取日历权限状态': 'Cannot read calendar permission status',
+  '声音重复次数': 'Sound repeat count',
+  '提醒开始时间': 'Reminder time',
+  '提醒次数（间隔5分钟）': 'Reminder repeats (5 min apart)',
+  '系统默认、静音与指定声音可明确区分；试听不会创建提醒。\n通知形式：若选择静音，将不会播放声音，部分手机也不会弹出明显横幅；如需明显提醒，请选择有声音的通知。':
+      'System default, mute and a custom sound are clearly distinguished. Previewing does not create a reminder.\nNote: with mute, no sound plays and some phones show no clear banner. Choose a sound notification for a clear reminder.',
+  '中文': 'Chinese',
+  '至千里提醒': 'Zhiqianli Reminders',
+  '选择备份保存位置': 'Choose backup save location',
+  '返回为空': 'Empty response',
+  '当前平台不支持通知权限查询':
+      'Notification permission query is not supported on this platform',
+  '当前平台不支持通知权限申请':
+      'Notification permission request is not supported on this platform',
+  '当前平台不支持通知渠道':
+      'Notification channels are not supported on this platform',
+  '当前平台不支持通知': 'Notifications are not supported on this platform',
+  '当前平台不支持精确闹钟权限查询':
+      'Exact alarm permission query is not supported on this platform',
+  '当前平台不支持日历权限查询':
+      'Calendar permission query is not supported on this platform',
+  '当前平台不支持日历权限申请':
+      'Calendar permission request is not supported on this platform',
+  '当前平台不支持电池优化状态查询':
+      'Battery optimization status query is not supported on this platform',
+  '无法打开设置': 'Cannot open settings',
+  '无法打开电池优化设置': 'Cannot open battery optimization settings',
+  '无法打开系统设置': 'Cannot open system settings',
+  '同步提醒配置失败': 'Failed to sync reminder settings',
+  '已有通知权限申请正在进行': 'A notification permission request is already in progress',
+  '已有日历权限申请正在进行': 'A calendar permission request is already in progress',
+  '创建通知渠道失败': 'Failed to create the notification channel',
+  '显示提醒失败': 'Failed to show the reminder',
+  '通知权限未开启': 'Notification permission is off',
+  '旧版备份格式不正确': 'Invalid legacy backup format',
+  '旧版备份不是 JSON 对象': 'Legacy backup is not a JSON object',
+  '习惯 weekdays 为空或含非法值': 'Habit weekdays are empty or invalid',
+  '习惯 weekdays 缺失或格式不正确': 'Habit weekdays are missing or invalid',
+  '习惯 weekdays 不能为空': 'Habit weekdays cannot be empty',
+  '习惯 weekdays 含非法值': 'Habit weekdays contain invalid values',
+  '习惯缺少 id': 'Habit is missing an id',
+  '打卡记录缺少 habitId 或 date': 'Check-in is missing habitId or date',
+  '恢复失败：习惯不存在': 'Restore failed: habit not found',
+  '备份格式不正确': 'Invalid backup format',
 };

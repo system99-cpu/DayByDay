@@ -452,7 +452,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
               setState(() {
                 _encouragementEnabled = value;
                 if (value && _encouragementController.text.trim().isEmpty) {
-                  _encouragementController.text = kDefaultEncouragement;
+                  _encouragementController.text = tr(kDefaultEncouragement);
                 }
               });
             },
@@ -465,7 +465,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
               maxLength: 60,
               decoration: InputDecoration(
                 labelText: tr('鼓励语（必填）'),
-                hintText: kDefaultEncouragement,
+                hintText: tr(kDefaultEncouragement),
               ),
             ),
           const SizedBox(height: 16),
@@ -1153,7 +1153,7 @@ class _HabitEditPageState extends State<HabitEditPage> {
       SnackBar(
         content: Text('已归档「${habit.name}」'),
         action: SnackBarAction(
-          label: '撤销',
+          label: tr('撤销'),
           onPressed: () {
             repo.archiveHabit(habit.id, archived: false);
           },
