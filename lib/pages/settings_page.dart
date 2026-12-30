@@ -279,8 +279,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                   leading: const Icon(Icons.info_outline),
                   title: const Text('至千里'),
                   subtitle: Text(
-                    'DayByDay · 版本 ${_appVersion ?? '—'} · 本地存储 · 数据仅保存在本机\n'
-                    '备份格式 $_backupVersion · 数据库 schema $_schemaVersion',
+                    '至千里 · 版本 ${_appVersion ?? '—'} · 本地存储 · 数据仅保存在本机\n'
+                    '备份格式 $_backupVersion · 数据库结构 $_schemaVersion',
                   ),
                 ),
                 const Divider(height: 1),
@@ -563,7 +563,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 ListTile(
                   leading: const Icon(Icons.upload_file_outlined),
                   title: const Text('导出备份'),
-                  subtitle: Text('保存或复制全部数据的 JSON 文本（格式 $_backupVersion）'),
+                  subtitle: Text('保存或复制全部数据的备份文本（格式 $_backupVersion）'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _showExport(context, repo),
                 ),
@@ -965,7 +965,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   String _backupFileName() {
     final now = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
-    return 'zhiqianli-backup-${now.year}${two(now.month)}${two(now.day)}'
+    return '${tr('至千里备份')}-${now.year}${two(now.month)}${two(now.day)}'
         '-${two(now.hour)}${two(now.minute)}.json';
   }
 
@@ -1018,8 +1018,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               TextField(
                 controller: controller,
                 maxLines: 6,
-                decoration: const InputDecoration(
-                  hintText: '{"version":${BackupCodec.currentVersion},"data":...}',
+                decoration: InputDecoration(
+                  hintText: tr('粘贴备份文本'),
                 ),
                 style: const TextStyle(
                   fontSize: 12,

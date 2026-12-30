@@ -8,7 +8,7 @@ void main() {
     activeLanguageCode = 'en';
     final samples = <String>[
       '版本 1.1.1+15',
-      'DayByDay · 版本 1.1.1+15 · 本地存储 · 数据仅保存在本机\n备份格式 v4 · 数据库 schema v3',
+      '至千里 · 版本 1.1.1+15 · 本地存储 · 数据仅保存在本机\n备份格式 v4 · 数据库结构 v3',
       '完成 1/3',
       '今天 · 12月30日 周三',
       '2026年12月30日 周三',
@@ -55,10 +55,11 @@ void main() {
       '备份格式 v4（包含分类、打卡日志、周期设置）。旧版本应用无法导入 v4 备份。',
       '选择备份文件或粘贴文本覆盖当前数据（支持 v1 / v2 / v3 / v4）',
       '支持 v1 / v2 / v3 / v4 备份；导入前会先校验，校验通过后覆盖当前全部数据。',
-      '备份格式 v4 · 数据库 schema v3',
-      '保存或复制全部数据的 JSON 文本（格式 v4）',
+      '备份格式 v4 · 数据库结构 v3',
+      '保存或复制全部数据的备份文本（格式 v4）',
       '备份文件已保存：/path/file.json',
-      '旧数据仍保留，但尚未迁入当前数据库：旧版备份不是 JSON 对象',
+      '旧数据仍保留，但尚未迁入当前数据库：旧版备份不是有效的数据对象',
+      '粘贴备份文本',
       '测试通知发送失败：无法打开系统设置',
       '无法确认通知权限状态：当前平台不支持通知权限查询。请在系统设置中检查“至千里”的通知权限。',
       '该分类下的 2 个习惯将回到「未分类」，打卡记录不受影响。',
@@ -77,5 +78,21 @@ void main() {
     }
     expect(failures, isEmpty, reason: failures.join('\n'));
     activeLanguageCode = 'zh';
+  });
+
+  test('中文模式界面文案不含可翻译的英文单词', () {
+    activeLanguageCode = 'zh';
+    final samples = <String>[
+      tr('至千里 · 版本 1.1.1+16 · 本地存储 · 数据仅保存在本机\n备份格式 v2 · 数据库结构 v2'),
+      tr('保存或复制全部数据的备份文本（格式 v2）'),
+      tr('备份文件已保存：${tr('至千里备份')}-20261230-1230.json'),
+      tr('粘贴备份文本'),
+    ];
+    expect(samples[0], contains('至千里'));
+    expect(samples[0], isNot(contains('schema')));
+    expect(samples[0], isNot(contains('DayByDay')));
+    expect(samples[1], isNot(contains('JSON')));
+    expect(samples[2], startsWith('备份文件已保存：至千里备份-'));
+    expect(samples[3], '粘贴备份文本');
   });
 }

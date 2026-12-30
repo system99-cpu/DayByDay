@@ -555,8 +555,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'DayByDay · 版本 9.9.9+99 · 本地存储 · 数据仅保存在本机\n'
-          '备份格式 v${BackupCodec.currentVersion} · 数据库 schema v${AppDatabase.version}',
+          '至千里 · 版本 9.9.9+99 · 本地存储 · 数据仅保存在本机\n'
+          '备份格式 v${BackupCodec.currentVersion} · 数据库结构 v${AppDatabase.version}',
         ),
         findsOneWidget,
       );

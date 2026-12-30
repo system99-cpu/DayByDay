@@ -135,9 +135,9 @@ String _mapWeekdays(String text) =>
 
 final List<(RegExp, String Function(RegExpMatch))> _patternRules = [
   (
-    RegExp(r'^DayByDay · 版本 (.+) · 本地存储 · 数据仅保存在本机\n备份格式 (.+) · 数据库 schema (.+)$'),
+    RegExp(r'^至千里 · 版本 (.+) · 本地存储 · 数据仅保存在本机\n备份格式 (.+) · 数据库结构 (.+)$'),
     (m) =>
-        'DayByDay · Version ${m[1]} · Local storage · Data stays on this device\n'
+        'Zhiqianli · Version ${m[1]} · Local storage · Data stays on this device\n'
         'Backup format ${m[2]} · Database schema ${m[3]}',
   ),
   (
@@ -147,12 +147,12 @@ final List<(RegExp, String Function(RegExpMatch))> _patternRules = [
         'Older app versions cannot import ${m[2]} backups.',
   ),
   (
-    RegExp(r'^备份格式 (.+) · 数据库 schema (.+)$'),
+    RegExp(r'^备份格式 (.+) · 数据库结构 (.+)$'),
     (m) => 'Backup format ${m[1]} · Database schema ${m[2]}',
   ),
   (
-    RegExp(r'^保存或复制全部数据的 JSON 文本（格式 (.+)）$'),
-    (m) => 'Save or copy all data as JSON text (format ${m[1]})',
+    RegExp(r'^保存或复制全部数据的备份文本（格式 (.+)）$'),
+    (m) => 'Save or copy all data as backup text (format ${m[1]})',
   ),
   (
     RegExp(r'^选择备份文件或粘贴文本覆盖当前数据（支持 (.+)）$'),
@@ -388,7 +388,7 @@ final List<(RegExp, String Function(RegExpMatch))> _patternRules = [
   ),
   (
     RegExp(r'^旧版备份解析异常: (.+)$'),
-    (m) => 'Legacy backup parse error: ${m[1]}',
+    (m) => 'Legacy backup parse error: ${_translate(m[1]!)}',
   ),
   (
     RegExp(r'^「(.+)」已归档$'),
@@ -778,7 +778,7 @@ const Map<String, String> _en = {
   '显示提醒失败': 'Failed to show the reminder',
   '通知权限未开启': 'Notification permission is off',
   '旧版备份格式不正确': 'Invalid legacy backup format',
-  '旧版备份不是 JSON 对象': 'Legacy backup is not a JSON object',
+  '旧版备份不是有效的数据对象': 'Legacy backup is not a valid data object',
   '习惯 weekdays 为空或含非法值': 'Habit weekdays are empty or invalid',
   '习惯 weekdays 缺失或格式不正确': 'Habit weekdays are missing or invalid',
   '习惯 weekdays 不能为空': 'Habit weekdays cannot be empty',
@@ -787,4 +787,6 @@ const Map<String, String> _en = {
   '打卡记录缺少 habitId 或 date': 'Check-in is missing habitId or date',
   '恢复失败：习惯不存在': 'Restore failed: habit not found',
   '备份格式不正确': 'Invalid backup format',
+  '至千里备份': 'zhiqianli-backup',
+  '粘贴备份文本': 'Paste backup text',
 };
